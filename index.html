@@ -236,8 +236,31 @@
         </div>
       </header>
 
+      <!-- View Mode Toggle -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="inline-flex p-1 rounded-xl bg-card border border-line" role="group" aria-label="首頁顯示方式">
+          <button
+            type="button"
+            data-home-view="museum"
+            aria-pressed="true"
+            class="home-view-btn min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors"
+          >
+            依博物館
+          </button>
+          <button
+            type="button"
+            data-home-view="timeline"
+            aria-pressed="false"
+            class="home-view-btn min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors"
+          >
+            時間軸
+          </button>
+        </div>
+        <span class="text-[11px] text-muted">含博物館介紹・常設／特展</span>
+      </div>
+
       <!-- Status filter tabs -->
-      <nav aria-label="展覽狀態篩選" class="flex gap-2 mb-6 overflow-x-auto no-scrollbar pb-1">
+      <nav aria-label="展覽狀態篩選" class="flex gap-2 mb-4 overflow-x-auto no-scrollbar pb-1">
         <button
           type="button"
           data-home-filter="all"
@@ -261,14 +284,14 @@
         </button>
       </nav>
 
-      <!-- Time & Country filters -->
-      <div class="grid grid-cols-2 gap-2 mb-6">
+      <!-- Time, Country & Exhibition Type filters -->
+      <div class="grid grid-cols-3 gap-2 mb-6">
         <div>
           <label for="home-time-filter" class="sr-only">依展覽時間篩選</label>
           <select
             id="home-time-filter"
             aria-label="依展覽時間篩選"
-            class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
+            class="w-full min-h-[42px] px-2.5 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
           >
             <option value="all">全部時間</option>
           </select>
@@ -278,14 +301,26 @@
           <select
             id="home-country-filter"
             aria-label="依展覽所在國家篩選"
-            class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
+            class="w-full min-h-[42px] px-2.5 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
           >
             <option value="all">全部國家</option>
           </select>
         </div>
+        <div>
+          <label for="home-type-filter" class="sr-only">依展覽類型篩選</label>
+          <select
+            id="home-type-filter"
+            aria-label="依展覽類型篩選"
+            class="w-full min-h-[42px] px-2.5 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
+          >
+            <option value="all">全部類型</option>
+            <option value="permanent">常設展</option>
+            <option value="special">特展</option>
+          </select>
+        </div>
       </div>
 
-      <!-- Timeline exhibition list -->
+      <!-- Exhibition list -->
       <main id="exhibition-list" class="relative" aria-live="polite">
         <div class="text-sm text-muted py-10 text-center">正在載入展覽目錄…</div>
       </main>
@@ -302,7 +337,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.11.0</span>
+            <span id="app-version-badge">v1.12.0</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -797,7 +832,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.11.0</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.12.0</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -817,7 +852,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.11.0</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.12.0</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -957,6 +992,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.11.0"></script>
+  <script type="module" src="./app.js?v=1.12.0"></script>
 </body>
 </html>

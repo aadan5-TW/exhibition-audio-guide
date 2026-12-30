@@ -10,9 +10,18 @@ const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.11.0';
+const APP_VERSION = 'v1.12.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.12.0',
+    date: '2026-12-30',
+    items: [
+      '全部 4 座博物館均補齊「博物館介紹」專區（建築、空間動線、攻略與 AI 語音，共新增 8 則導覽）',
+      '首頁預設改為「依博物館」視圖，各館皆提供一鍵「博物館介紹」按鈕與「常設展／特展」雙分區（可切換回時間軸）',
+      '首頁篩選列新增「全部類型／常設展／特展」篩選下拉選單',
+    ],
+  },
   {
     version: 'v1.11.0',
     date: '2026-12-30',
@@ -123,11 +132,14 @@ const state = {
   exhibitions: [],
   itemsCache: new Map(), // exhibitionId -> base items[] from JSON
   currentView: 'home',     // 'home' | 'detail'
+  homeViewMode: 'museum',  // 'museum' | 'timeline'
   homeFilter: 'all',       // 'all' | 'upcoming' | 'visited'
   homeTimeFilter: 'all',   // 'all' | 'year:YYYY' | 'month:YYYY-MM'
   homeCountryFilter: 'all', // 'all' | country name
+  homeTypeFilter: 'all',   // 'all' | 'permanent' | 'special'
   currentExhibition: null,
   detailFilter: 'all',   // 'all' | 'highlight' | 'unvisited' | galleryName
+  pendingDetailFilter: null,
   searchQuery: '',
   expandedScripts: new Set(), // `${exhibitionId}_${itemId}`
   speechRate: 1.0,
@@ -149,9 +161,11 @@ const el = {
   detailView: document.getElementById('detail-view'),
   totalStats: document.getElementById('total-stats'),
   exhibitionList: document.getElementById('exhibition-list'),
+  homeViewBtns: document.querySelectorAll('[data-home-view]'),
   homeFilterBtns: document.querySelectorAll('[data-home-filter]'),
   homeTimeFilter: document.getElementById('home-time-filter'),
   homeCountryFilter: document.getElementById('home-country-filter'),
+  homeTypeFilter: document.getElementById('home-type-filter'),
 
   appCreatorName: document.getElementById('app-creator-name'),
   appVersionBadge: document.getElementById('app-version-badge'),
@@ -1996,6 +2010,12 @@ function getFilteredExhibitions() {
       if (country !== state.homeCountryFilter) return false;
     }
 
+    if (state.homeTypeFilter !== 'all') {
+      const t = ex.exhibitionType || 'special';
+      if (state.homeTypeFilter === 'permanent' && t !== 'permanent' && t !== 'both') return false;
+      if (state.homeTypeFilter === 'special' && t !== 'special' && t !== 'both') return false;
+    }
+
     return true;
   });
 }
@@ -2027,13 +2047,49 @@ function getFilteredArtworks(exhibitionId) {
   });
 }
 
+function getExhibitionTypeMeta(exhibitionType) {
+  if (exhibitionType === 'permanent') {
+    return { label: '常設展', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35' };
+  }
+  if (exhibitionType === 'both') {
+    return { label: '常設展＋特展', cls: 'bg-sky-500/15 text-sky-400 border-sky-500/35' };
+  }
+  return { label: '特展', cls: 'bg-gold/15 text-gold border-gold/35' };
+}
+
+function getMuseumIntroCount(exhibitionId) {
+  return getAllItems(exhibitionId).filter((item) => item.gallery === '博物館介紹').length;
+}
+
+function getExhibitionScopeLabel(ex, progress, customCount, isDetail = false) {
+  const introCount = getMuseumIntroCount(ex.id);
+  const workCount = Math.max(0, progress.totalCount - introCount);
+  const introSuffix = introCount > 0 ? `＋博物館介紹 ${introCount} 則` : '';
+  const customSuffix = customCount > 0 ? `・含補登 ${customCount}` : '';
+
+  if (ex.exhibitionTotal && workCount < ex.exhibitionTotal) {
+    return isDetail
+      ? `精選導覽 ${workCount} 件（全展共 ${ex.exhibitionTotal} 件）${introSuffix}`
+      : `精選 ${workCount}／全展 ${ex.exhibitionTotal} 件${introSuffix}${customSuffix}`;
+  }
+  if (ex.exhibitionTotal) {
+    return isDetail
+      ? `全展完整收錄 ${workCount} 件${introSuffix}`
+      : `全展完整 ${workCount} 件${introSuffix}${customSuffix}`;
+  }
+  return isDetail
+    ? `精選導覽 ${workCount} 件${introSuffix}`
+    : `精選 ${workCount} 件${introSuffix}${customSuffix}`;
+}
+
 // ==================== RENDERING ====================
 
 function updateProgressUI() {
   const isFiltered =
     state.homeFilter !== 'all' ||
     state.homeTimeFilter !== 'all' ||
-    state.homeCountryFilter !== 'all';
+    state.homeCountryFilter !== 'all' ||
+    state.homeTypeFilter !== 'all';
 
   if (isFiltered) {
     const filteredCount = getFilteredExhibitions().length;
@@ -2052,6 +2108,17 @@ function updateProgressUI() {
   }
 }
 
+function renderHomeViewTabs() {
+  el.homeViewBtns.forEach((btn) => {
+    const isActive = btn.dataset.homeView === state.homeViewMode;
+    btn.classList.toggle('bg-gold', isActive);
+    btn.classList.toggle('text-ongold', isActive);
+    btn.classList.toggle('text-muted', !isActive);
+    btn.classList.toggle('hover:text-ink', !isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+}
+
 function renderHomeFilterTabs() {
   el.homeFilterBtns.forEach((btn) => {
     const isActive = btn.dataset.homeFilter === state.homeFilter;
@@ -2065,14 +2132,172 @@ function renderHomeFilterTabs() {
   });
 }
 
+function renderMuseumGroupedHome(list) {
+  const museumMap = new Map();
+  for (const ex of list) {
+    const museumName = String(ex.museum || ex.venue || '其他館舍').trim();
+    if (!museumMap.has(museumName)) {
+      museumMap.set(museumName, {
+        name: museumName,
+        country: ex.country || '台灣',
+        city: ex.city || '',
+        exhibitions: [],
+      });
+    }
+    museumMap.get(museumName).exhibitions.push(ex);
+  }
+
+  const renderSubRow = (ex, sectionType) => {
+    const progress = getProgress(ex.id);
+    const customCount = getCustomItems(ex.id).length;
+    const favCount = getFavoriteCount(ex.id);
+    const isUpcoming = ex.status === 'upcoming';
+    const statusText = isUpcoming ? '即將前往' : '已參觀回顧';
+    const statusBadgeClass = isUpcoming
+      ? 'bg-gold/15 text-gold border-gold/40'
+      : 'bg-line/70 text-muted border-line';
+    const isBoth = ex.exhibitionType === 'both';
+    const openFilter = isBoth
+      ? sectionType === 'permanent'
+        ? ex.permanentFilter || ''
+        : ex.specialFilter || ''
+      : '';
+    const displayTitle = isBoth
+      ? sectionType === 'permanent'
+        ? ex.permanentFilter || ex.title
+        : ex.specialFilter || ex.title
+      : ex.title;
+    const filterAttr = openFilter ? `data-open-filter="${escapeHtml(openFilter)}"` : '';
+    const scopeLabel = getExhibitionScopeLabel(ex, progress, customCount, false);
+
+    return `
+      <button
+        type="button"
+        data-open-exhibition="${escapeHtml(ex.id)}"
+        ${filterAttr}
+        class="w-full text-left rounded-xl bg-canvas border border-line hover:border-gold/55 active:scale-[0.99] p-3.5 transition-all focus:outline-none focus:ring-2 focus:ring-gold/50"
+      >
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <time datetime="${escapeHtml(ex.date)}" class="text-xs font-semibold ${isUpcoming ? 'text-gold' : 'text-ink/85'} tabular-nums">
+            ${escapeHtml(formatDate(ex.date))}
+          </time>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${statusBadgeClass}">
+            ${statusText}
+          </span>
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <h4 class="text-sm font-bold text-ink leading-snug">${escapeHtml(displayTitle)}</h4>
+          <svg class="w-4 h-4 text-muted shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </div>
+        <div class="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+          <span class="truncate">${escapeHtml(scopeLabel)}</span>
+          <span class="shrink-0 tabular-nums text-ink/85 font-medium">${
+            favCount > 0 ? `<span class="text-rose-400 mr-1.5">♥ ${favCount}</span>` : ''
+          }已聽 ${progress.visitedCount}/${progress.totalCount}</span>
+        </div>
+        <div class="mt-1.5 h-1 w-full bg-line rounded-full overflow-hidden">
+          <div class="h-full bg-gold rounded-full transition-all duration-300" style="width: ${progress.percent}%"></div>
+        </div>
+      </button>
+    `;
+  };
+
+  const groupsHtml = Array.from(museumMap.values())
+    .map((group) => {
+      const firstEx = group.exhibitions[0];
+      const permanentItems = group.exhibitions.filter(
+        (ex) => ex.exhibitionType === 'permanent' || ex.exhibitionType === 'both'
+      );
+      const specialItems = group.exhibitions.filter(
+        (ex) => ex.exhibitionType === 'special' || ex.exhibitionType === 'both'
+      );
+      const showPermanent = state.homeTypeFilter === 'all' || state.homeTypeFilter === 'permanent';
+      const showSpecial = state.homeTypeFilter === 'all' || state.homeTypeFilter === 'special';
+      const locText = group.country ? `${group.country}・${group.city}` : group.city;
+
+      return `
+        <section class="rounded-2xl bg-card border border-line p-4 space-y-4">
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-line/80">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 text-[11px] text-gold/90 font-medium mb-1">
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" />
+                </svg>
+                <span>${escapeHtml(locText)}</span>
+              </div>
+              <h2 class="text-lg font-bold text-ink leading-snug">${escapeHtml(group.name)}</h2>
+            </div>
+            <button
+              type="button"
+              data-open-exhibition="${escapeHtml(firstEx.id)}"
+              data-open-filter="博物館介紹"
+              class="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-gold/15 border border-gold/45 text-xs font-semibold text-gold hover:bg-gold/25 active:scale-[0.98] transition-colors"
+            >
+              <span>博物館介紹</span>
+            </button>
+          </div>
+
+          ${
+            showPermanent
+              ? `
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
+                      常設展
+                    </h3>
+                    <span class="text-[11px] text-muted tabular-nums">${permanentItems.length} 檔</span>
+                  </div>
+                  ${
+                    permanentItems.length > 0
+                      ? `<div class="space-y-2">${permanentItems.map((ex) => renderSubRow(ex, 'permanent')).join('')}</div>`
+                      : `<p class="text-xs text-muted/75 bg-canvas/60 border border-dashed border-line rounded-xl px-3 py-2.5">目前尚無收錄常設展紀錄</p>`
+                  }
+                </div>
+              `
+              : ''
+          }
+
+          ${
+            showSpecial
+              ? `
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
+                      <span class="w-1.5 h-1.5 rounded-full bg-gold" aria-hidden="true"></span>
+                      特展
+                    </h3>
+                    <span class="text-[11px] text-muted tabular-nums">${specialItems.length} 檔</span>
+                  </div>
+                  ${
+                    specialItems.length > 0
+                      ? `<div class="space-y-2">${specialItems.map((ex) => renderSubRow(ex, 'special')).join('')}</div>`
+                      : `<p class="text-xs text-muted/75 bg-canvas/60 border border-dashed border-line rounded-xl px-3 py-2.5">目前尚無收錄特展紀錄</p>`
+                  }
+                </div>
+              `
+              : ''
+          }
+        </section>
+      `;
+    })
+    .join('');
+
+  return `<div class="space-y-4">${groupsHtml}</div>`;
+}
+
 function renderHome() {
+  renderHomeViewTabs();
   renderHomeFilterTabs();
 
   const list = getFilteredExhibitions();
   const isFiltered =
     state.homeFilter !== 'all' ||
     state.homeTimeFilter !== 'all' ||
-    state.homeCountryFilter !== 'all';
+    state.homeCountryFilter !== 'all' ||
+    state.homeTypeFilter !== 'all';
 
   if (isFiltered) {
     el.totalStats.textContent = `顯示 ${list.length} / ${state.exhibitions.length} 檔展覽`;
@@ -2085,6 +2310,9 @@ function renderHome() {
   }
   if (el.homeCountryFilter && el.homeCountryFilter.value !== state.homeCountryFilter) {
     el.homeCountryFilter.value = state.homeCountryFilter;
+  }
+  if (el.homeTypeFilter && el.homeTypeFilter.value !== state.homeTypeFilter) {
+    el.homeTypeFilter.value = state.homeTypeFilter;
   }
 
   if (list.length === 0) {
@@ -2103,6 +2331,11 @@ function renderHome() {
     return;
   }
 
+  if (state.homeViewMode === 'museum') {
+    el.exhibitionList.innerHTML = renderMuseumGroupedHome(list);
+    return;
+  }
+
   const cardsHtml = list
     .map((ex, index) => {
       const progress = getProgress(ex.id);
@@ -2113,6 +2346,7 @@ function renderHome() {
       const statusBadgeClass = isUpcoming
         ? 'bg-gold/15 text-gold border-gold/40'
         : 'bg-line/70 text-muted border-line';
+      const typeMeta = getExhibitionTypeMeta(ex.exhibitionType);
       const dotClass = isUpcoming
         ? 'bg-gold ring-4 ring-gold/20'
         : 'bg-muted/70 ring-4 ring-canvas';
@@ -2126,6 +2360,7 @@ function renderHome() {
         .join('');
 
       const locPrefix = ex.country ? `${ex.country}・${ex.city}` : ex.city;
+      const scopeLabel = getExhibitionScopeLabel(ex, progress, customCount, false);
 
       return `
         <article class="relative pl-7 ${isLast ? '' : 'pb-6'}">
@@ -2140,9 +2375,14 @@ function renderHome() {
             <time datetime="${escapeHtml(ex.date)}" class="text-sm font-semibold tracking-wide ${isUpcoming ? 'text-gold' : 'text-ink/85'} tabular-nums">
               ${escapeHtml(formatDate(ex.date))}
             </time>
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass}">
-              ${statusText}
-            </span>
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${typeMeta.cls}">
+                ${escapeHtml(typeMeta.label)}
+              </span>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass}">
+                ${statusText}
+              </span>
+            </div>
           </div>
 
           <button
@@ -2177,13 +2417,7 @@ function renderHome() {
 
             <div class="mt-4 pt-3 border-t border-line/80">
               <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
-                <span class="text-muted">導覽進度（${
-                  ex.exhibitionTotal && progress.totalCount < ex.exhibitionTotal
-                    ? `精選 ${progress.totalCount}／全展 ${ex.exhibitionTotal} 件`
-                    : ex.exhibitionTotal
-                    ? `全展完整 ${progress.totalCount} 件`
-                    : `精選 ${progress.totalCount} 件`
-                }${customCount > 0 ? `・含補登 ${customCount}` : ''}）</span>
+                <span class="text-muted">導覽進度（${escapeHtml(scopeLabel)}）</span>
                 <div class="flex items-center gap-2 shrink-0">
                   ${
                     favCount > 0
@@ -2209,16 +2443,13 @@ function renderHome() {
 function renderDetailHeader(ex) {
   const p = getProgress(ex.id);
   const statusText = ex.status === 'upcoming' ? '即將前往' : '已參觀回顧';
-  const scopeText =
-    ex.exhibitionTotal && p.totalCount < ex.exhibitionTotal
-      ? `精選導覽 ${p.totalCount} 件（全展共 ${ex.exhibitionTotal} 件）`
-      : ex.exhibitionTotal
-      ? `全展完整收錄 ${p.totalCount} 件`
-      : `精選導覽 ${p.totalCount} 件`;
+  const typeMeta = getExhibitionTypeMeta(ex.exhibitionType);
+  const scopeText = getExhibitionScopeLabel(ex, p, getCustomItems(ex.id).length, true);
   const locPrefix = ex.country ? `${ex.country}・${ex.city}` : ex.city;
   el.detailTitle.textContent = ex.title;
   el.detailMeta.innerHTML = `
     <span class="tabular-nums text-gold">${escapeHtml(formatDate(ex.date))}</span>
+    <span>${escapeHtml(typeMeta.label)}</span>
     <span>${escapeHtml(statusText)}</span>
     <span>${escapeHtml(locPrefix)}・${escapeHtml(ex.venue)}</span>
     <span class="text-gold/90">${escapeHtml(scopeText)}</span>
@@ -2499,6 +2730,20 @@ async function openExhibition(exhibitionId) {
 
   try {
     await fetchExhibitionItems(ex);
+    if (state.pendingDetailFilter) {
+      const targetFilter = state.pendingDetailFilter;
+      state.pendingDetailFilter = null;
+      const items = getAllItems(ex.id);
+      if (
+        targetFilter === 'all' ||
+        targetFilter === 'favorite' ||
+        targetFilter === 'highlight' ||
+        targetFilter === 'unvisited' ||
+        items.some((item) => item.gallery === targetFilter)
+      ) {
+        state.detailFilter = targetFilter;
+      }
+    }
     renderDetailHeader(ex);
     renderDetailFilters(ex.id);
     populateJumpSelect(ex.id);
@@ -2532,6 +2777,14 @@ function handleRoute() {
 // ==================== EVENT LISTENERS ====================
 
 function bindEvents() {
+  // Home view mode switcher (by museum vs timeline)
+  el.homeViewBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.homeViewMode = btn.dataset.homeView || 'museum';
+      renderHome();
+    });
+  });
+
   // Home status filter tabs
   el.homeFilterBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2554,6 +2807,13 @@ function bindEvents() {
     });
   }
 
+  if (el.homeTypeFilter) {
+    el.homeTypeFilter.addEventListener('change', (e) => {
+      state.homeTypeFilter = e.target.value || 'all';
+      renderHome();
+    });
+  }
+
   // Open exhibition card or reset empty-state filters
   el.exhibitionList.addEventListener('click', (e) => {
     const resetBtn = e.target.closest('[data-reset-home-filters]');
@@ -2561,13 +2821,21 @@ function bindEvents() {
       state.homeFilter = 'all';
       state.homeTimeFilter = 'all';
       state.homeCountryFilter = 'all';
+      state.homeTypeFilter = 'all';
       renderHome();
       return;
     }
     const trigger = e.target.closest('[data-open-exhibition]');
     if (!trigger) return;
     const id = trigger.dataset.openExhibition;
-    window.location.hash = `#exhibition/${encodeURIComponent(id)}`;
+    const targetFilter = trigger.dataset.openFilter || null;
+    state.pendingDetailFilter = targetFilter;
+    const nextHash = `#exhibition/${encodeURIComponent(id)}`;
+    if (window.location.hash === nextHash) {
+      openExhibition(id);
+    } else {
+      window.location.hash = nextHash;
+    }
   });
 
   // Back button
