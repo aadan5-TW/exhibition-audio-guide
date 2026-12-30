@@ -83,6 +83,17 @@ const el = {
   lightboxTitle: document.getElementById('lightbox-title'),
   lightboxArtist: document.getElementById('lightbox-artist'),
 
+  openSyncBtn: document.getElementById('open-sync-btn'),
+  syncModal: document.getElementById('sync-modal'),
+  syncCloseBtn: document.getElementById('sync-close-btn'),
+  syncLocalSummary: document.getElementById('sync-local-summary'),
+  backupExportBtn: document.getElementById('backup-export-btn'),
+  backupImportBtn: document.getElementById('backup-import-btn'),
+  backupImportInput: document.getElementById('backup-import-input'),
+  gdriveClientIdInput: document.getElementById('gdrive-client-id'),
+  gdriveSyncBtn: document.getElementById('gdrive-sync-btn'),
+  gdriveSyncStatus: document.getElementById('gdrive-sync-status'),
+
   stickyPlayer: document.getElementById('sticky-player'),
   playerEq: document.getElementById('player-eq'),
   playerStatus: document.getElementById('player-status'),
@@ -913,6 +924,435 @@ function exportCurrentExhibitionJson() {
   showToast(`已匯出 ${exId}.json（共 ${items.length} 件）`);
 }
 
+// ==================== BACKUP, RESTORE & GOOGLE DRIVE SYNC ====================
+
+const GDRIVE_CLIENT_ID_KEY = 'pref_gdrive_client_id';
+const LAST_SYNC_AT_KEY = 'pref_last_sync_at';
+const GDRIVE_SYNC_FILENAME = 'exhibition-guide-sync.json';
+const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+let gdriveAccessToken = null;
+let gdriveTokenExpiresAt = 0;
+let gsiScriptPromise = null;
+
+function parseScopedKey(key, prefix) {
+  if (!key.startsWith(prefix)) return null;
+  const rest = key.slice(prefix.length);
+  // Prefer matching known exhibition IDs so IDs with underscores remain exact
+  for (const ex of state.exhibitions) {
+    if (rest.startsWith(`${ex.id}_`)) {
+      return { exhibitionId: ex.id, itemId: rest.slice(ex.id.length + 1) };
+    }
+  }
+  const lastIdx = rest.lastIndexOf('_');
+  if (lastIdx <= 0) return null;
+  return { exhibitionId: rest.slice(0, lastIdx), itemId: rest.slice(lastIdx + 1) };
+}
+
+function parsePairEntry(entry) {
+  if (typeof entry === 'string') {
+    const sep = entry.indexOf('::');
+    if (sep > 0) {
+      return { exhibitionId: entry.slice(0, sep), itemId: entry.slice(sep + 2) };
+    }
+  } else if (entry && typeof entry === 'object' && entry.exhibitionId && entry.itemId) {
+    return { exhibitionId: String(entry.exhibitionId), itemId: String(entry.itemId) };
+  }
+  return null;
+}
+
+function buildUserBackupPayload() {
+  const visited = [];
+  const favorites = [];
+  const customItems = {};
+
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+
+      if (key.startsWith('visited_') && localStorage.getItem(key) === 'true') {
+        const parsed = parseScopedKey(key, 'visited_');
+        if (parsed) visited.push(`${parsed.exhibitionId}::${parsed.itemId}`);
+      } else if (key.startsWith('favorite_') && localStorage.getItem(key) === 'true') {
+        const parsed = parseScopedKey(key, 'favorite_');
+        if (parsed) favorites.push(`${parsed.exhibitionId}::${parsed.itemId}`);
+      } else if (key.startsWith('custom_items_')) {
+        const exId = key.slice('custom_items_'.length);
+        try {
+          const list = JSON.parse(localStorage.getItem(key) || '[]');
+          if (Array.isArray(list) && list.length > 0) {
+            customItems[exId] = list;
+          }
+        } catch {
+          // Ignore malformed custom item entries
+        }
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  visited.sort();
+  favorites.sort();
+
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    visited,
+    favorites,
+    customItems,
+    prefs: {
+      autoPlayNext: Boolean(state.autoPlayNext),
+    },
+  };
+}
+
+function countBackupStats(payload) {
+  const visitedCount = Array.isArray(payload.visited) ? payload.visited.length : 0;
+  const favoriteCount = Array.isArray(payload.favorites) ? payload.favorites.length : 0;
+  let customCount = 0;
+  if (payload.customItems && typeof payload.customItems === 'object') {
+    for (const list of Object.values(payload.customItems)) {
+      if (Array.isArray(list)) customCount += list.length;
+    }
+  }
+  return { visitedCount, favoriteCount, customCount };
+}
+
+function mergeUserBackupPayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('備份檔案格式不正確');
+  }
+
+  if (Array.isArray(payload.visited)) {
+    for (const entry of payload.visited) {
+      const pair = parsePairEntry(entry);
+      if (pair) setVisited(pair.exhibitionId, pair.itemId, true);
+    }
+  }
+
+  if (Array.isArray(payload.favorites)) {
+    for (const entry of payload.favorites) {
+      const pair = parsePairEntry(entry);
+      if (pair) setFavorite(pair.exhibitionId, pair.itemId, true);
+    }
+  }
+
+  if (payload.customItems && typeof payload.customItems === 'object') {
+    for (const [exId, incomingList] of Object.entries(payload.customItems)) {
+      if (!Array.isArray(incomingList)) continue;
+      const existingList = getCustomItems(exId);
+      const map = new Map();
+      for (const item of existingList) {
+        if (item && item.id != null) map.set(String(item.id), item);
+      }
+      for (const item of incomingList) {
+        if (item && item.id != null && !map.has(String(item.id))) {
+          map.set(String(item.id), item);
+        }
+      }
+      saveCustomItems(exId, Array.from(map.values()));
+    }
+  }
+
+  if (payload.prefs && typeof payload.prefs.autoPlayNext === 'boolean') {
+    state.autoPlayNext = payload.prefs.autoPlayNext;
+    try {
+      localStorage.setItem(PREF_AUTO_PLAY_KEY, String(state.autoPlayNext));
+    } catch {
+      // Ignore
+    }
+    updateAutoPlayBtnUI();
+  }
+
+  updateProgressUI();
+  renderHome();
+  if (state.currentView === 'detail' && state.currentExhibition) {
+    const exId = state.currentExhibition.id;
+    renderDetailHeader(state.currentExhibition);
+    renderDetailFilters(exId);
+    populateJumpSelect(exId);
+    updateExportBtnLabel(exId);
+    renderArtworks();
+  }
+
+  const merged = buildUserBackupPayload();
+  return countBackupStats(merged);
+}
+
+function updateSyncSummaryUI() {
+  if (!el.syncLocalSummary) return;
+  const stats = countBackupStats(buildUserBackupPayload());
+  el.syncLocalSummary.textContent = `目前本機：已閱覽 ${stats.visitedCount} 件 ・ ♥ 最愛 ${stats.favoriteCount} 件 ・ 補登 ${stats.customCount} 件`;
+
+  if (el.gdriveSyncStatus) {
+    let lastSync = '';
+    try {
+      lastSync = localStorage.getItem(LAST_SYNC_AT_KEY) || '';
+    } catch {
+      // Ignore
+    }
+    if (lastSync) {
+      const formatted = new Date(lastSync).toLocaleString('zh-TW', {
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      el.gdriveSyncStatus.textContent = `上次同步：${formatted}`;
+    } else {
+      el.gdriveSyncStatus.textContent = '尚未執行雲端同步';
+    }
+  }
+}
+
+function openSyncModal() {
+  if (!el.syncModal) return;
+  if (el.gdriveClientIdInput) {
+    try {
+      el.gdriveClientIdInput.value = localStorage.getItem(GDRIVE_CLIENT_ID_KEY) || '';
+    } catch {
+      // Ignore
+    }
+  }
+  updateSyncSummaryUI();
+  el.syncModal.classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+}
+
+function closeSyncModal() {
+  if (!el.syncModal) return;
+  el.syncModal.classList.add('hidden');
+  document.body.classList.remove('overflow-hidden');
+}
+
+function exportUserBackupFile() {
+  const payload = buildUserBackupPayload();
+  const stats = countBackupStats(payload);
+  const now = new Date();
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const filename = `exhibition-guide-backup-${ymd}.json`;
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  showToast(`已匯出個人紀錄檔（已閱覽 ${stats.visitedCount}・最愛 ${stats.favoriteCount}・補登 ${stats.customCount}）`);
+}
+
+async function handleBackupImportFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const stats = mergeUserBackupPayload(parsed);
+    updateSyncSummaryUI();
+    showToast(`已還原並合併紀錄（已閱覽 ${stats.visitedCount}・最愛 ${stats.favoriteCount}・補登 ${stats.customCount}）`);
+  } catch (err) {
+    showToast(`匯入失敗：${err.message || '檔案格式錯誤'}`);
+  }
+}
+
+function loadGoogleIdentityScript() {
+  if (window.google?.accounts?.oauth2) {
+    return Promise.resolve();
+  }
+  if (gsiScriptPromise) return gsiScriptPromise;
+
+  gsiScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      gsiScriptPromise = null;
+      reject(new Error('無法載入 Google 登入元件，請檢查網路連線'));
+    };
+    document.head.appendChild(script);
+  });
+
+  return gsiScriptPromise;
+}
+
+function requestGoogleAccessToken(clientId) {
+  if (gdriveAccessToken && Date.now() < gdriveTokenExpiresAt - 60000) {
+    return Promise.resolve(gdriveAccessToken);
+  }
+
+  return new Promise((resolve, reject) => {
+    try {
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: GDRIVE_SCOPE,
+        callback: (resp) => {
+          if (resp.error) {
+            reject(new Error(resp.error_description || resp.error));
+            return;
+          }
+          gdriveAccessToken = resp.access_token;
+          const expiresIn = Number(resp.expires_in) || 3500;
+          gdriveTokenExpiresAt = Date.now() + expiresIn * 1000;
+          resolve(gdriveAccessToken);
+        },
+        error_callback: () => {
+          reject(new Error('Google 登入視窗已取消或被瀏覽器攔截'));
+        },
+      });
+      tokenClient.requestAccessToken({ prompt: gdriveAccessToken ? '' : 'consent' });
+    } catch (err) {
+      reject(new Error(err.message || '初始化 Google 登入失敗'));
+    }
+  });
+}
+
+async function syncWithGoogleDrive() {
+  const clientId = el.gdriveClientIdInput?.value.trim() || '';
+  if (!clientId) {
+    showToast('請先貼上 Google OAuth Client ID');
+    el.gdriveClientIdInput?.focus();
+    return;
+  }
+
+  try {
+    localStorage.setItem(GDRIVE_CLIENT_ID_KEY, clientId);
+  } catch {
+    // Ignore
+  }
+
+  if (el.gdriveSyncBtn) {
+    el.gdriveSyncBtn.disabled = true;
+    el.gdriveSyncBtn.classList.add('opacity-70');
+  }
+  if (el.gdriveSyncStatus) {
+    el.gdriveSyncStatus.textContent = '正在載入 Google 授權…';
+  }
+
+  try {
+    await loadGoogleIdentityScript();
+    const token = await requestGoogleAccessToken(clientId);
+    const authHeaders = { Authorization: `Bearer ${token}` };
+
+    if (el.gdriveSyncStatus) {
+      el.gdriveSyncStatus.textContent = '正在搜尋雲端同步檔…';
+    }
+
+    const query = encodeURIComponent(`name='${GDRIVE_SYNC_FILENAME}' and trashed=false`);
+    const searchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,modifiedTime)&spaces=drive`,
+      { headers: authHeaders }
+    );
+    if (!searchRes.ok) {
+      throw new Error(`搜尋雲端檔案失敗 (${searchRes.status})`);
+    }
+    const searchData = await searchRes.json();
+    const existingFile = Array.isArray(searchData.files) && searchData.files.length > 0
+      ? searchData.files[0]
+      : null;
+
+    if (existingFile) {
+      if (el.gdriveSyncStatus) {
+        el.gdriveSyncStatus.textContent = '正在下載並合併雲端紀錄…';
+      }
+      const dlRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existingFile.id)}?alt=media`,
+        { headers: authHeaders }
+      );
+      if (dlRes.ok) {
+        const remoteText = await dlRes.text();
+        if (remoteText.trim()) {
+          try {
+            const remoteData = JSON.parse(remoteText);
+            mergeUserBackupPayload(remoteData);
+          } catch {
+            // If remote file is corrupted, overwrite with local data below
+          }
+        }
+      }
+    }
+
+    if (el.gdriveSyncStatus) {
+      el.gdriveSyncStatus.textContent = '正在上傳合併後紀錄…';
+    }
+
+    const mergedPayload = buildUserBackupPayload();
+    const mergedJson = JSON.stringify(mergedPayload, null, 2);
+
+    let uploadRes;
+    if (existingFile) {
+      uploadRes = await fetch(
+        `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFile.id)}?uploadType=media`,
+        {
+          method: 'PATCH',
+          headers: {
+            ...authHeaders,
+            'Content-Type': 'application/json;charset=UTF-8',
+          },
+          body: mergedJson,
+        }
+      );
+    } else {
+      const boundary = 'exhibition_guide_sync_boundary';
+      const metadata = {
+        name: GDRIVE_SYNC_FILENAME,
+        mimeType: 'application/json',
+      };
+      const multipartBody =
+        `--${boundary}\r\n` +
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+        `${JSON.stringify(metadata)}\r\n` +
+        `--${boundary}\r\n` +
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+        `${mergedJson}\r\n` +
+        `--${boundary}--`;
+
+      uploadRes = await fetch(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+        {
+          method: 'POST',
+          headers: {
+            ...authHeaders,
+            'Content-Type': `multipart/related; boundary=${boundary}`,
+          },
+          body: multipartBody,
+        }
+      );
+    }
+
+    if (!uploadRes.ok) {
+      throw new Error(`上傳至 Google Drive 失敗 (${uploadRes.status})`);
+    }
+
+    try {
+      localStorage.setItem(LAST_SYNC_AT_KEY, new Date().toISOString());
+    } catch {
+      // Ignore
+    }
+
+    updateSyncSummaryUI();
+    showToast('✓ 已與 Google Drive 完成雙向同步');
+  } catch (err) {
+    if (el.gdriveSyncStatus) {
+      el.gdriveSyncStatus.textContent = `同步失敗：${err.message}`;
+    }
+    showToast(`Google Drive 同步失敗：${err.message}`);
+  } finally {
+    if (el.gdriveSyncBtn) {
+      el.gdriveSyncBtn.disabled = false;
+      el.gdriveSyncBtn.classList.remove('opacity-70');
+    }
+  }
+}
+
 // ==================== DATA LOADING ====================
 
 async function fetchExhibitionItems(exhibition) {
@@ -1535,11 +1975,56 @@ function bindEvents() {
     });
   }
 
+  // Sync & Backup modal controls
+  if (el.openSyncBtn) {
+    el.openSyncBtn.addEventListener('click', openSyncModal);
+  }
+  if (el.syncCloseBtn) {
+    el.syncCloseBtn.addEventListener('click', closeSyncModal);
+  }
+  if (el.syncModal) {
+    el.syncModal.addEventListener('click', (e) => {
+      if (e.target === el.syncModal) closeSyncModal();
+    });
+  }
+  if (el.backupExportBtn) {
+    el.backupExportBtn.addEventListener('click', exportUserBackupFile);
+  }
+  if (el.backupImportBtn && el.backupImportInput) {
+    el.backupImportBtn.addEventListener('click', () => {
+      el.backupImportInput.value = '';
+      el.backupImportInput.click();
+    });
+    el.backupImportInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleBackupImportFile(file);
+    });
+  }
+  if (el.gdriveClientIdInput) {
+    el.gdriveClientIdInput.addEventListener('input', (e) => {
+      try {
+        const val = e.target.value.trim();
+        if (val) {
+          localStorage.setItem(GDRIVE_CLIENT_ID_KEY, val);
+        } else {
+          localStorage.removeItem(GDRIVE_CLIENT_ID_KEY);
+        }
+      } catch {
+        // Ignore
+      }
+    });
+  }
+  if (el.gdriveSyncBtn) {
+    el.gdriveSyncBtn.addEventListener('click', syncWithGoogleDrive);
+  }
+
   // Close modals with Escape
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (el.imageLightbox && !el.imageLightbox.classList.contains('hidden')) {
       closeLightbox();
+    } else if (el.syncModal && !el.syncModal.classList.contains('hidden')) {
+      closeSyncModal();
     } else if (!el.addItemModal.classList.contains('hidden')) {
       closeAddItemModal();
     }

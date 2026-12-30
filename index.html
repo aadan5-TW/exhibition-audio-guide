@@ -165,6 +165,18 @@
         <p class="mt-1.5 text-sm text-muted">
           低亮度暗色模式，專為昏暗展間單手閱覽與耳機語音導覽設計。
         </p>
+        <div class="mt-3.5">
+          <button
+            id="open-sync-btn"
+            type="button"
+            class="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-card border border-gold/40 text-xs font-semibold text-gold hover:bg-gold/10 active:scale-[0.99] transition"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+            </svg>
+            <span>雲端同步與備份</span>
+          </button>
+        </div>
       </header>
 
       <!-- Status filter tabs -->
@@ -517,6 +529,112 @@
     <div id="lightbox-caption" class="mt-4 max-w-lg text-center px-3">
       <p id="lightbox-title" class="text-sm font-semibold text-ink"></p>
       <p id="lightbox-artist" class="text-xs text-muted mt-0.5"></p>
+    </div>
+  </div>
+
+  <!-- ==================== SYNC & BACKUP MODAL ==================== -->
+  <div
+    id="sync-modal"
+    class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="sync-modal-title"
+  >
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
+      <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
+        <div>
+          <h3 id="sync-modal-title" class="text-base font-bold text-ink">☁ 雲端同步與備份</h3>
+          <p class="text-xs text-muted mt-0.5">同步或備份你的「我的最愛、已閱覽進度與現場補登」</p>
+        </div>
+        <button
+          id="sync-close-btn"
+          type="button"
+          aria-label="關閉同步視窗"
+          class="w-10 h-10 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-line/60 transition-colors"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Local summary bar -->
+      <div id="sync-local-summary" class="mb-4 px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-xs text-ink tabular-nums">
+        目前本機：已閱覽 0 件 ・ ♥ 最愛 0 件 ・ 補登 0 件
+      </div>
+
+      <!-- Section 1: Local Backup / Restore -->
+      <section class="p-4 rounded-2xl bg-canvas/70 border border-line mb-4">
+        <h4 class="text-sm font-semibold text-ink mb-1">方式一：個人紀錄檔備份／還原</h4>
+        <p class="text-xs text-muted leading-relaxed mb-3">
+          免設定、立即可用。匯出 <code class="text-gold/90">.json</code> 後可自行存至 Google Drive，換手機時再選檔還原（會自動合併，不會覆蓋既有紀錄）。
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="backup-export-btn"
+            type="button"
+            class="min-h-[44px] px-3 rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:scale-[0.99] transition"
+          >
+            匯出紀錄檔 (.json)
+          </button>
+          <button
+            id="backup-import-btn"
+            type="button"
+            class="min-h-[44px] px-3 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-gold/50 active:bg-line transition"
+          >
+            匯入還原紀錄
+          </button>
+          <input id="backup-import-input" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </section>
+
+      <!-- Section 2: Google Drive API Sync -->
+      <section class="p-4 rounded-2xl bg-canvas/70 border border-line">
+        <h4 class="text-sm font-semibold text-ink mb-1">方式二：Google Drive 雲端一鍵同步</h4>
+        <p class="text-xs text-muted leading-relaxed mb-3">
+          透過你的 Google OAuth Client ID，直接在純前端將資料雙向合併同步至雲端硬碟的 <code class="text-gold/90">exhibition-guide-sync.json</code>。
+        </p>
+
+        <div class="space-y-2.5">
+          <div>
+            <label for="gdrive-client-id" class="block text-xs text-muted mb-1">Google OAuth Client ID</label>
+            <input
+              id="gdrive-client-id"
+              type="text"
+              autocomplete="off"
+              placeholder="貼上 *.apps.googleusercontent.com"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-card border border-line text-xs text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80"
+            />
+          </div>
+
+          <button
+            id="gdrive-sync-btn"
+            type="button"
+            class="w-full min-h-[46px] rounded-xl bg-gold text-canvas text-sm font-semibold active:brightness-90 inline-flex items-center justify-center gap-2 transition"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+            </svg>
+            <span>登入 Google 並立即同步</span>
+          </button>
+
+          <p id="gdrive-sync-status" class="text-[11px] text-muted text-center min-h-[16px]">
+            尚未執行雲端同步
+          </p>
+        </div>
+
+        <details class="mt-3 pt-3 border-t border-line/70 text-xs text-muted">
+          <summary class="cursor-pointer text-gold/90 font-medium select-none">如何免費取得 Google OAuth Client ID？（4 步驟）</summary>
+          <ol class="mt-2 space-y-1.5 pl-4 list-decimal leading-relaxed text-[11px]">
+            <li>前往 Google Cloud Console 建立專案，並啟用 <strong>Google Drive API</strong>。</li>
+            <li>設定「OAuth 同意畫面」（外部／測試模式），將你的 Gmail 加入測試使用者。</li>
+            <li>至「憑證」建立 <strong>OAuth 用戶端 ID（網頁應用程式）</strong>，在「已授權的 JavaScript 來源」填入：<br /><code class="text-ink select-all">https://aadan5-tw.github.io</code></li>
+            <li>複製產生的 Client ID（結尾為 <code class="text-ink">.apps.googleusercontent.com</code>）貼回上方欄位即可，只會儲存在你的本機瀏覽器。</li>
+          </ol>
+        </details>
+      </section>
     </div>
   </div>
 
