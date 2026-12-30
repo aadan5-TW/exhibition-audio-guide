@@ -68,7 +68,7 @@
     }
 
     .has-player-padding {
-      padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+      padding-bottom: calc(11rem + env(safe-area-inset-bottom));
     }
 
     /* Custom subtle scrollbar */
@@ -174,7 +174,7 @@
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
             </svg>
-            <span>雲端同步與備份</span>
+            <span>同步與語音設定</span>
           </button>
         </div>
       </header>
@@ -212,6 +212,18 @@
       <footer class="mt-10 pt-5 border-t border-line/70 text-center text-xs text-muted/80 leading-relaxed">
         純前端離線友善架構 ・ 進度儲存於本機瀏覽器<br />
         建議配戴耳機使用語音導覽，避免影響其他觀展者
+        <div class="mt-3 flex items-center justify-center flex-wrap gap-2 text-xs text-muted">
+          <span>Created by <strong id="app-creator-name" class="text-ink/90 font-medium">Edward</strong></span>
+          <span aria-hidden="true">・</span>
+          <button
+            id="open-changelog-btn"
+            type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold transition-colors tabular-nums"
+          >
+            <span id="app-version-badge">v1.6.0</span>
+            <span>更新紀錄</span>
+          </button>
+        </div>
       </footer>
     </section>
 
@@ -230,9 +242,23 @@
             </svg>
             返回展覽清單
           </button>
-          <span id="detail-progress-label" class="text-xs text-muted tabular-nums">
-            已聽 0 / 0 件
-          </span>
+          <div class="flex items-center gap-1.5">
+            <span id="detail-progress-label" class="text-xs text-muted tabular-nums">
+              已聽 0 / 0 件
+            </span>
+            <button
+              id="open-sync-btn-detail"
+              type="button"
+              aria-label="開啟同步與語音設定"
+              title="同步與語音設定"
+              class="w-10 h-10 -mr-2 rounded-xl flex items-center justify-center text-gold hover:bg-card active:bg-line/70 transition-colors"
+            >
+              <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="mt-1">
@@ -543,7 +569,7 @@
     <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
       <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
         <div>
-          <h3 id="sync-modal-title" class="text-base font-bold text-ink">☁ 雲端同步與備份</h3>
+          <h3 id="sync-modal-title" class="text-base font-bold text-ink">☁ 同步、備份與語音設定</h3>
           <p class="text-xs text-muted mt-0.5">同步或備份你的「我的最愛、已閱覽進度與現場補登」</p>
         </div>
         <button
@@ -635,6 +661,85 @@
           </ol>
         </details>
       </section>
+
+      <!-- Section 3: Fallback Speech Voice Settings -->
+      <section class="mt-4 p-4 rounded-2xl bg-canvas/70 border border-line">
+        <h4 class="text-sm font-semibold text-ink mb-1">語音導覽設定（備援人聲）</h4>
+        <p class="text-xs text-muted leading-relaxed mb-3">
+          68 件內建展品預設播放 AI 真人感語音檔；現場補登展品或離線備援時使用瀏覽器語音。
+        </p>
+
+        <div class="space-y-2.5">
+          <div>
+            <label for="speech-voice-select" class="block text-xs text-muted mb-1">選擇備援語音</label>
+            <select
+              id="speech-voice-select"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80"
+            >
+              <option value="">自動挑選最佳台灣人聲（推薦）</option>
+            </select>
+          </div>
+
+          <button
+            id="speech-voice-test-btn"
+            type="button"
+            class="w-full min-h-[44px] rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:bg-gold/20 inline-flex items-center justify-center gap-2 transition"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M6 4.5v15l13-7.5L6 4.5z" />
+            </svg>
+            <span>試聽備援人聲</span>
+          </button>
+
+          <p class="text-[11px] text-muted leading-relaxed mt-2">
+            小提示：iPhone 可至「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載「美佳（進階版）」提升備援音質。
+          </p>
+        </div>
+      </section>
+
+      <div class="mt-4 pt-3.5 border-t border-line/70 flex items-center justify-between gap-2 text-[11px] text-muted">
+        <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.6.0</strong> ・ Created by Edward</span>
+        <button
+          id="open-changelog-from-sync"
+          type="button"
+          class="text-gold hover:underline font-medium shrink-0"
+        >
+          查看更新紀錄
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CHANGELOG MODAL ==================== -->
+  <div
+    id="changelog-modal"
+    class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="changelog-modal-title"
+  >
+    <div class="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
+      <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.6.0</span>
+          </div>
+          <p class="text-xs text-muted mt-0.5">Created by Edward</p>
+        </div>
+        <button
+          id="changelog-close-btn"
+          type="button"
+          aria-label="關閉更新紀錄視窗"
+          class="w-10 h-10 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-line/60 transition-colors"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="changelog-list" class="space-y-3"></div>
     </div>
   </div>
 
@@ -690,6 +795,22 @@
         >
           1.0x
         </button>
+      </div>
+
+      <!-- MP3 audio progress / seek bar -->
+      <div id="player-progress-row" class="hidden flex items-center gap-2 mb-2.5">
+        <span id="player-current-time" class="text-[11px] text-muted tabular-nums w-9 text-right shrink-0">0:00</span>
+        <input
+          id="player-seek"
+          type="range"
+          min="0"
+          max="100"
+          step="0.1"
+          value="0"
+          aria-label="播放進度"
+          class="flex-1 h-1.5 accent-[#D4AF37] bg-line rounded-full cursor-pointer"
+        />
+        <span id="player-duration" class="text-[11px] text-muted tabular-nums w-9 shrink-0">0:00</span>
       </div>
 
       <!-- Control buttons row (4 columns) -->
