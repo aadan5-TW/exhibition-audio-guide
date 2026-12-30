@@ -349,6 +349,62 @@ function stopSpeech() {
   }
 }
 
+function splitSpeechChunks(text, targetMax = 120) {
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return [];
+
+  const rawSentences = cleaned
+    .split(/(?<=[。！？；\n])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks = [];
+  let buffer = '';
+
+  for (const sentence of rawSentences) {
+    if (sentence.length > targetMax) {
+      if (buffer) {
+        chunks.push(buffer);
+        buffer = '';
+      }
+      // Sub-split very long sentence on commas
+      const clauses = sentence.split(/(?<=[，、：])/).map((c) => c.trim()).filter(Boolean);
+      let sub = '';
+      for (const clause of clauses) {
+        if (sub && sub.length + clause.length > targetMax) {
+          chunks.push(sub);
+          sub = clause;
+        } else {
+          sub += clause;
+        }
+      }
+      if (sub) chunks.push(sub);
+      continue;
+    }
+
+    if (buffer && buffer.length + sentence.length > targetMax) {
+      chunks.push(buffer);
+      buffer = sentence;
+    } else {
+      buffer += sentence;
+    }
+  }
+
+  if (buffer) chunks.push(buffer);
+  return chunks.length > 0 ? chunks : [cleaned];
+}
+
+function formatEstimatedDuration(text, rate = 1.0) {
+  const chars = String(text || '').replace(/\s+/g, '').length;
+  if (!chars) return '';
+  const totalSeconds = Math.max(10, Math.round(chars / (4.2 * rate)));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  if (mins === 0) return `約 ${secs} 秒`;
+  if (secs === 0) return `約 ${mins} 分鐘`;
+  return `約 ${mins} 分 ${secs} 秒`;
+}
+
 function speakItem(exhibitionId, itemId, { scroll = false } = {}) {
   const item = findItem(exhibitionId, itemId);
   if (!item) return;
@@ -392,15 +448,9 @@ function speakItem(exhibitionId, itemId, { scroll = false } = {}) {
   if (voice) state.preferredVoice = voice;
 
   const speechText = `${item.title}，${item.artist}。${item.audioScript || item.summary || ''}`;
-  const utterance = new SpeechSynthesisUtterance(speechText);
-  utterance.lang = 'zh-TW';
-  utterance.rate = state.speechRate;
-  utterance.pitch = 1.0;
-  if (voice) {
-    utterance.voice = voice;
-  }
+  const chunks = splitSpeechChunks(speechText, 120);
 
-  utterance.onend = () => {
+  const finishItemPlayback = () => {
     if (state.player.token !== activeToken) return;
 
     setVisited(exhibitionId, itemId, true);
@@ -432,14 +482,47 @@ function speakItem(exhibitionId, itemId, { scroll = false } = {}) {
     if (state.currentView === 'detail') renderArtworks();
   };
 
-  utterance.onerror = (event) => {
+  const speakChunk = (chunkIndex) => {
     if (state.player.token !== activeToken) return;
-    const code = event?.error;
-    if (code === 'canceled' || code === 'interrupted') return;
-    state.player.status = 'paused';
-    showToast('語音播放發生錯誤，請改用文字稿閱讀');
-    updateStickyPlayerUI();
-    if (state.currentView === 'detail') renderArtworks();
+    if (chunkIndex >= chunks.length) {
+      finishItemPlayback();
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(chunks[chunkIndex]);
+    utterance.lang = 'zh-TW';
+    utterance.rate = state.speechRate;
+    utterance.pitch = 1.0;
+    if (voice) {
+      utterance.voice = voice;
+    }
+
+    utterance.onend = () => {
+      if (state.player.token !== activeToken) return;
+      if (chunkIndex + 1 < chunks.length) {
+        speakChunk(chunkIndex + 1);
+      } else {
+        finishItemPlayback();
+      }
+    };
+
+    utterance.onerror = (event) => {
+      if (state.player.token !== activeToken) return;
+      const code = event?.error;
+      if (code === 'canceled' || code === 'interrupted') return;
+      state.player.status = 'paused';
+      showToast('語音播放發生錯誤，請改用文字稿閱讀');
+      updateStickyPlayerUI();
+      if (state.currentView === 'detail') renderArtworks();
+    };
+
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      state.player.status = 'paused';
+      showToast('無法啟動語音播放器，請再點擊一次');
+      updateStickyPlayerUI();
+    }
   };
 
   updateProgressUI();
@@ -451,13 +534,7 @@ function speakItem(exhibitionId, itemId, { scroll = false } = {}) {
     }
   }
 
-  try {
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    state.player.status = 'paused';
-    showToast('無法啟動語音播放器，請再點擊一次');
-    updateStickyPlayerUI();
-  }
+  speakChunk(0);
 }
 
 function togglePlayForItem(exhibitionId, itemId) {
@@ -1100,7 +1177,14 @@ function renderArtworks() {
         ? 'bg-gold/20 text-gold border-gold'
         : 'bg-gold text-canvas border-gold hover:brightness-105';
 
-      const playBtnLabel = isPlaying ? '暫停導覽' : isCurrent ? '繼續播放' : '播放導覽';
+      const durationLabel = formatEstimatedDuration(item.audioScript || item.summary || '', state.speechRate);
+      const playBtnLabel = isPlaying
+        ? '暫停導覽'
+        : isCurrent
+        ? '繼續播放'
+        : durationLabel
+        ? `播放導覽・${durationLabel}`
+        : '播放導覽';
       const playIcon = isPlaying
         ? '<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
         : '<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.5v15l13-7.5L6 4.5z"/></svg>';
