@@ -16,11 +16,17 @@ from pathlib import Path
 import edge_tts
 
 ROOT = Path(__file__).resolve().parent.parent
-EXHIBITIONS = [
-    ("2027-01-yageo", ROOT / "data" / "2027-01-yageo.json"),
-    ("2026-12-ntmofa", ROOT / "data" / "2026-12-ntmofa.json"),
-]
 MIN_VALID_BYTES = 10 * 1024
+
+
+def load_exhibitions() -> list[tuple[str, Path]]:
+    catalog = json.loads((ROOT / "data" / "exhibitions.json").read_text(encoding="utf-8"))
+    out: list[tuple[str, Path]] = []
+    for entry in catalog:
+        ex_id = str(entry["id"]).strip()
+        rel_path = str(entry["dataFile"]).strip().lstrip("./")
+        out.append((ex_id, ROOT / rel_path))
+    return out
 
 
 def build_spoken_text(item: dict) -> str:
@@ -97,7 +103,7 @@ async def main() -> int:
     total_skipped = 0
     total_bytes = 0
 
-    for exhibition_id, json_path in EXHIBITIONS:
+    for exhibition_id, json_path in load_exhibitions():
         items = json.loads(json_path.read_text(encoding="utf-8"))
         if not isinstance(items, list):
             raise ValueError(f"Expected JSON array in {json_path}")

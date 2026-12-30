@@ -10,9 +10,19 @@ const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.7.0';
+const APP_VERSION = 'v1.8.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.8.0',
+    date: '2026-12-30',
+    items: [
+      '首頁新增「展覽時間（年份／月份）」與「展覽所在國家」篩選功能',
+      '新增富邦美術館《現代藝術百年：莫內到馬諦斯－托雷多美術館珍藏展 II》（14 件重點導覽與 AI 語音）',
+      '新增富邦美術館《古典光影大師：林布蘭到哥雅－托雷多美術館珍藏展 I》回顧（14 件重點導覽與 AI 語音）',
+      '修正 2026/12/12 國美館參觀日期並擴充《時代印記》與《2026 亞洲藝術雙年展：共織》重點展品（共 6 件）',
+    ],
+  },
   {
     version: 'v1.7.0',
     date: '2026-12-30',
@@ -87,8 +97,10 @@ let isSeekingAudio = false;
 const state = {
   exhibitions: [],
   itemsCache: new Map(), // exhibitionId -> base items[] from JSON
-  currentView: 'home',   // 'home' | 'detail'
-  homeFilter: 'all',     // 'all' | 'upcoming' | 'visited'
+  currentView: 'home',     // 'home' | 'detail'
+  homeFilter: 'all',       // 'all' | 'upcoming' | 'visited'
+  homeTimeFilter: 'all',   // 'all' | 'year:YYYY' | 'month:YYYY-MM'
+  homeCountryFilter: 'all', // 'all' | country name
   currentExhibition: null,
   detailFilter: 'all',   // 'all' | 'highlight' | 'unvisited' | galleryName
   searchQuery: '',
@@ -113,6 +125,8 @@ const el = {
   totalStats: document.getElementById('total-stats'),
   exhibitionList: document.getElementById('exhibition-list'),
   homeFilterBtns: document.querySelectorAll('[data-home-filter]'),
+  homeTimeFilter: document.getElementById('home-time-filter'),
+  homeCountryFilter: document.getElementById('home-country-filter'),
 
   appCreatorName: document.getElementById('app-creator-name'),
   appVersionBadge: document.getElementById('app-version-badge'),
@@ -1866,6 +1880,7 @@ async function loadInitialData() {
       state.exhibitions.map((ex) => fetchExhibitionItems(ex))
     );
 
+    populateHomeFilterSelects();
     handleRoute();
   } catch (err) {
     el.exhibitionList.innerHTML = `
@@ -1880,9 +1895,84 @@ async function loadInitialData() {
 
 // ==================== FILTERING ====================
 
+function populateHomeFilterSelects() {
+  if (el.homeTimeFilter) {
+    const yearCounts = new Map();
+    const monthCounts = new Map();
+    for (const ex of state.exhibitions) {
+      const dateStr = String(ex.date || '');
+      const year = dateStr.slice(0, 4);
+      const month = dateStr.slice(0, 7);
+      if (/^\d{4}$/.test(year)) {
+        yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+      }
+      if (/^\d{4}-\d{2}$/.test(month)) {
+        monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
+      }
+    }
+
+    const years = Array.from(yearCounts.keys()).sort((a, b) => b.localeCompare(a));
+    const months = Array.from(monthCounts.keys()).sort((a, b) => b.localeCompare(a));
+
+    const parts = [`<option value="all">全部時間</option>`];
+    if (years.length > 0) {
+      parts.push(
+        `<optgroup label="依年份">${years
+          .map((y) => `<option value="year:${escapeHtml(y)}">${escapeHtml(y)} 年 (${yearCounts.get(y)})</option>`)
+          .join('')}</optgroup>`
+      );
+    }
+    if (months.length > 0) {
+      parts.push(
+        `<optgroup label="依月份">${months
+          .map((m) => `<option value="month:${escapeHtml(m)}">${escapeHtml(m)} (${monthCounts.get(m)})</option>`)
+          .join('')}</optgroup>`
+      );
+    }
+    el.homeTimeFilter.innerHTML = parts.join('');
+    el.homeTimeFilter.value = state.homeTimeFilter;
+  }
+
+  if (el.homeCountryFilter) {
+    const countryCounts = new Map();
+    for (const ex of state.exhibitions) {
+      const country = String(ex.country || '台灣').trim() || '台灣';
+      countryCounts.set(country, (countryCounts.get(country) || 0) + 1);
+    }
+    const countries = Array.from(countryCounts.keys());
+    const options = [
+      `<option value="all">全部國家</option>`,
+      ...countries.map(
+        (c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${countryCounts.get(c)})</option>`
+      ),
+    ];
+    el.homeCountryFilter.innerHTML = options.join('');
+    el.homeCountryFilter.value = state.homeCountryFilter;
+  }
+}
+
 function getFilteredExhibitions() {
-  if (state.homeFilter === 'all') return state.exhibitions;
-  return state.exhibitions.filter((ex) => ex.status === state.homeFilter);
+  return state.exhibitions.filter((ex) => {
+    if (state.homeFilter !== 'all' && ex.status !== state.homeFilter) return false;
+
+    if (state.homeTimeFilter !== 'all') {
+      const dateStr = String(ex.date || '');
+      if (state.homeTimeFilter.startsWith('year:')) {
+        const y = state.homeTimeFilter.slice(5);
+        if (!dateStr.startsWith(y)) return false;
+      } else if (state.homeTimeFilter.startsWith('month:')) {
+        const m = state.homeTimeFilter.slice(6);
+        if (!dateStr.startsWith(m)) return false;
+      }
+    }
+
+    if (state.homeCountryFilter !== 'all') {
+      const country = String(ex.country || '台灣').trim() || '台灣';
+      if (country !== state.homeCountryFilter) return false;
+    }
+
+    return true;
+  });
 }
 
 function getFilteredArtworks(exhibitionId) {
@@ -1915,15 +2005,17 @@ function getFilteredArtworks(exhibitionId) {
 // ==================== RENDERING ====================
 
 function updateProgressUI() {
-  // Total stats on home header
-  let totalVisited = 0;
-  let totalItems = 0;
-  for (const ex of state.exhibitions) {
-    const p = getProgress(ex.id);
-    totalVisited += p.visitedCount;
-    totalItems += p.totalCount;
+  const isFiltered =
+    state.homeFilter !== 'all' ||
+    state.homeTimeFilter !== 'all' ||
+    state.homeCountryFilter !== 'all';
+
+  if (isFiltered) {
+    const filteredCount = getFilteredExhibitions().length;
+    el.totalStats.textContent = `顯示 ${filteredCount} / ${state.exhibitions.length} 檔展覽`;
+  } else {
+    el.totalStats.textContent = `共 ${state.exhibitions.length} 檔展覽`;
   }
-  el.totalStats.textContent = `總進度 ${totalVisited} / ${totalItems}`;
 
   if (state.currentView === 'home') {
     renderHome();
@@ -1952,10 +2044,35 @@ function renderHome() {
   renderHomeFilterTabs();
 
   const list = getFilteredExhibitions();
+  const isFiltered =
+    state.homeFilter !== 'all' ||
+    state.homeTimeFilter !== 'all' ||
+    state.homeCountryFilter !== 'all';
+
+  if (isFiltered) {
+    el.totalStats.textContent = `顯示 ${list.length} / ${state.exhibitions.length} 檔展覽`;
+  } else {
+    el.totalStats.textContent = `共 ${state.exhibitions.length} 檔展覽`;
+  }
+
+  if (el.homeTimeFilter && el.homeTimeFilter.value !== state.homeTimeFilter) {
+    el.homeTimeFilter.value = state.homeTimeFilter;
+  }
+  if (el.homeCountryFilter && el.homeCountryFilter.value !== state.homeCountryFilter) {
+    el.homeCountryFilter.value = state.homeCountryFilter;
+  }
+
   if (list.length === 0) {
     el.exhibitionList.innerHTML = `
-      <div class="rounded-2xl bg-card border border-line p-8 text-center text-sm text-muted">
-        目前沒有符合篩選條件的展覽紀錄。
+      <div class="rounded-2xl bg-card border border-line p-8 text-center">
+        <p class="text-sm text-muted mb-3">目前沒有符合篩選條件的展覽紀錄。</p>
+        <button
+          type="button"
+          data-reset-home-filters
+          class="min-h-[40px] px-4 rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:bg-gold/20 transition-colors"
+        >
+          重設篩選條件
+        </button>
       </div>
     `;
     return;
@@ -1982,6 +2099,8 @@ function renderHome() {
             `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] bg-canvas border border-line text-muted">${escapeHtml(tag)}</span>`
         )
         .join('');
+
+      const locPrefix = ex.country ? `${ex.country}・${ex.city}` : ex.city;
 
       return `
         <article class="relative pl-7 ${isLast ? '' : 'pb-6'}">
@@ -2020,7 +2139,7 @@ function renderHome() {
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
               </svg>
-              <span>${escapeHtml(ex.city)}・${escapeHtml(ex.venue)}</span>
+              <span>${escapeHtml(locPrefix)}・${escapeHtml(ex.venue)}</span>
             </div>
 
             ${tagsHtml ? `<div class="mt-3 flex flex-wrap gap-1.5">${tagsHtml}</div>` : ''}
@@ -2382,8 +2501,30 @@ function bindEvents() {
     });
   });
 
-  // Open exhibition card
+  if (el.homeTimeFilter) {
+    el.homeTimeFilter.addEventListener('change', (e) => {
+      state.homeTimeFilter = e.target.value || 'all';
+      renderHome();
+    });
+  }
+
+  if (el.homeCountryFilter) {
+    el.homeCountryFilter.addEventListener('change', (e) => {
+      state.homeCountryFilter = e.target.value || 'all';
+      renderHome();
+    });
+  }
+
+  // Open exhibition card or reset empty-state filters
   el.exhibitionList.addEventListener('click', (e) => {
+    const resetBtn = e.target.closest('[data-reset-home-filters]');
+    if (resetBtn) {
+      state.homeFilter = 'all';
+      state.homeTimeFilter = 'all';
+      state.homeCountryFilter = 'all';
+      renderHome();
+      return;
+    }
     const trigger = e.target.closest('[data-open-exhibition]');
     if (!trigger) return;
     const id = trigger.dataset.openExhibition;

@@ -261,6 +261,30 @@
         </button>
       </nav>
 
+      <!-- Time & Country filters -->
+      <div class="grid grid-cols-2 gap-2 mb-6">
+        <div>
+          <label for="home-time-filter" class="sr-only">依展覽時間篩選</label>
+          <select
+            id="home-time-filter"
+            aria-label="依展覽時間篩選"
+            class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
+          >
+            <option value="all">全部時間</option>
+          </select>
+        </div>
+        <div>
+          <label for="home-country-filter" class="sr-only">依展覽所在國家篩選</label>
+          <select
+            id="home-country-filter"
+            aria-label="依展覽所在國家篩選"
+            class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors"
+          >
+            <option value="all">全部國家</option>
+          </select>
+        </div>
+      </div>
+
       <!-- Timeline exhibition list -->
       <main id="exhibition-list" class="relative" aria-live="polite">
         <div class="text-sm text-muted py-10 text-center">正在載入展覽目錄…</div>
@@ -278,7 +302,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.7.0</span>
+            <span id="app-version-badge">v1.8.0</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -735,7 +759,7 @@
       <section class="mt-4 p-4 rounded-2xl bg-canvas/70 border border-line">
         <h4 class="text-sm font-semibold text-ink mb-1">語音導覽設定（備援人聲）</h4>
         <p class="text-xs text-muted leading-relaxed mb-3">
-          68 件內建展品預設播放 AI 真人感語音檔；現場補登展品或離線備援時使用瀏覽器語音。
+          所有內建展品預設播放 AI 真人感語音檔；現場補登展品或離線備援時使用瀏覽器語音。
         </p>
 
         <div class="space-y-2.5">
@@ -773,7 +797,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.7.0</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.8.0</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -793,7 +817,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.7.0</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.8.0</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -933,6 +957,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.7.0"></script>
+  <script type="module" src="./app.js?v=1.8.0"></script>
 </body>
 </html>
