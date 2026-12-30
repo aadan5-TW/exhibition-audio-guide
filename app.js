@@ -8,11 +8,22 @@ const SPEECH_RATES = [0.8, 1.0, 1.25, 1.5];
 const PREF_AUTO_PLAY_KEY = 'pref_auto_play_next';
 const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
+const PREF_GEMINI_API_KEY = 'pref_gemini_api_key';
+const GEMINI_MODEL = 'gemini-helium';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.12.1';
+const APP_VERSION = 'v1.13.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.13.0',
+    date: '2026-12-30',
+    items: [
+      '「＋ 補充展品」支援手機直接拍照／相簿選圖（前端自動壓縮至 ≤960px JPEG，省空間且可離線顯示）',
+      '新增「✨ AI 展牌辨識並生成導覽」（串接 Gemini API gemini-helium，拍展牌自動填寫藝術家／作品名／媒材與約 1.5 分鐘口語導覽稿，金鑰僅存本機瀏覽器）',
+      '新增「儲存並立即播放」按鈕，辨識完成一鍵存檔並朗讀',
+    ],
+  },
   {
     version: 'v1.12.1',
     date: '2026-12-30',
@@ -147,6 +158,9 @@ const state = {
   currentExhibition: null,
   detailFilter: 'all',   // 'all' | 'highlight' | 'unvisited' | galleryName
   pendingDetailFilter: null,
+  pendingCustomImageDataUrl: '',
+  pendingCustomImageBase64: '',
+  isAiRecognizing: false,
   searchQuery: '',
   expandedScripts: new Set(), // `${exhibitionId}_${itemId}`
   speechRate: 1.0,
@@ -216,6 +230,21 @@ const el = {
   customScriptInput: document.getElementById('custom-script'),
   customImageInput: document.getElementById('custom-image'),
   customHighlightInput: document.getElementById('custom-highlight'),
+  customCameraBtn: document.getElementById('custom-camera-btn'),
+  customPhotoBtn: document.getElementById('custom-photo-btn'),
+  customCameraInput: document.getElementById('custom-camera-input'),
+  customPhotoInput: document.getElementById('custom-photo-input'),
+  customPhotoPreviewWrap: document.getElementById('custom-photo-preview-wrap'),
+  customPhotoPreviewImg: document.getElementById('custom-photo-preview-img'),
+  customPhotoMeta: document.getElementById('custom-photo-meta'),
+  customPhotoClearBtn: document.getElementById('custom-photo-clear-btn'),
+  aiRecognizeBtn: document.getElementById('ai-recognize-btn'),
+  aiRecognizeBtnLabel: document.getElementById('ai-recognize-btn-label'),
+  aiRecognizeStatus: document.getElementById('ai-recognize-status'),
+  aiKeyInlineWrap: document.getElementById('ai-key-inline-wrap'),
+  aiKeyInlineInput: document.getElementById('ai-key-inline-input'),
+  aiKeyInlineSaveBtn: document.getElementById('ai-key-inline-save-btn'),
+  addItemSavePlayBtn: document.getElementById('add-item-save-play-btn'),
 
   imageLightbox: document.getElementById('image-lightbox'),
   lightboxCloseBtn: document.getElementById('lightbox-close-btn'),
@@ -235,6 +264,10 @@ const el = {
   gdriveSyncStatus: document.getElementById('gdrive-sync-status'),
   speechVoiceSelect: document.getElementById('speech-voice-select'),
   speechVoiceTestBtn: document.getElementById('speech-voice-test-btn'),
+  geminiApiKeyInput: document.getElementById('gemini-api-key-input'),
+  geminiApiKeySaveBtn: document.getElementById('gemini-api-key-save-btn'),
+  geminiApiKeyClearBtn: document.getElementById('gemini-api-key-clear-btn'),
+  geminiApiKeyStatus: document.getElementById('gemini-api-key-status'),
 
   stickyPlayer: document.getElementById('sticky-player'),
   playerEq: document.getElementById('player-eq'),
@@ -378,8 +411,14 @@ function saveCustomItems(exhibitionId, items) {
     } else {
       localStorage.setItem(getCustomItemsKey(exhibitionId), JSON.stringify(items));
     }
-  } catch {
-    showToast('無法寫入本機儲存空間，請檢查瀏覽器設定');
+    return true;
+  } catch (err) {
+    if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+      showToast('本機空間已滿！請先移除舊補登照片或匯出 JSON 備份');
+    } else {
+      showToast('無法寫入本機儲存空間，請檢查瀏覽器設定');
+    }
+    return false;
   }
 }
 
@@ -1231,11 +1270,295 @@ function updateExportBtnLabel(exhibitionId) {
     customCount > 0 ? `匯出 JSON（含補登 ${customCount}）` : '匯出當前展覽 JSON';
 }
 
+// ==================== PHOTO COMPRESSION & GEMINI AI ====================
+
+function getGeminiApiKey() {
+  try {
+    return (localStorage.getItem(PREF_GEMINI_API_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function updateGeminiKeyStatusUI() {
+  const key = getGeminiApiKey();
+  if (el.geminiApiKeyStatus) {
+    if (key) {
+      const tail = key.slice(-4);
+      el.geminiApiKeyStatus.textContent = `已設定 API Key（尾碼 …${tail}），僅存於本機瀏覽器`;
+      el.geminiApiKeyStatus.className = 'text-[11px] text-emerald-400 min-h-[16px]';
+    } else {
+      el.geminiApiKeyStatus.textContent = '尚未設定 API Key（拍展牌 AI 辨識需先填入）';
+      el.geminiApiKeyStatus.className = 'text-[11px] text-muted min-h-[16px]';
+    }
+  }
+  if (el.geminiApiKeyInput && document.activeElement !== el.geminiApiKeyInput) {
+    el.geminiApiKeyInput.value = key;
+  }
+  if (el.aiKeyInlineWrap && key) {
+    el.aiKeyInlineWrap.classList.add('hidden');
+  }
+}
+
+function saveGeminiApiKey(rawKey) {
+  const trimmed = String(rawKey || '').trim();
+  try {
+    if (trimmed) {
+      localStorage.setItem(PREF_GEMINI_API_KEY, trimmed);
+      showToast('已儲存 Gemini API Key（僅存於本機）');
+    } else {
+      localStorage.removeItem(PREF_GEMINI_API_KEY);
+      showToast('已清除 Gemini API Key');
+    }
+  } catch {
+    showToast('無法寫入本機儲存空間');
+  }
+  updateGeminiKeyStatusUI();
+}
+
+function setAiStatus(message, tone = 'muted') {
+  if (!el.aiRecognizeStatus) return;
+  if (!message) {
+    el.aiRecognizeStatus.classList.add('hidden');
+    el.aiRecognizeStatus.textContent = '';
+    return;
+  }
+  const colorCls =
+    tone === 'gold'
+      ? 'text-gold'
+      : tone === 'success'
+      ? 'text-emerald-400'
+      : tone === 'error'
+      ? 'text-rose-400'
+      : 'text-muted';
+  el.aiRecognizeStatus.className = `text-[11px] leading-relaxed ${colorCls}`;
+  el.aiRecognizeStatus.textContent = message;
+  el.aiRecognizeStatus.classList.remove('hidden');
+}
+
+function clearCustomPhotoPreview() {
+  state.pendingCustomImageDataUrl = '';
+  state.pendingCustomImageBase64 = '';
+  if (el.customCameraInput) el.customCameraInput.value = '';
+  if (el.customPhotoInput) el.customPhotoInput.value = '';
+  if (el.customPhotoPreviewImg) el.customPhotoPreviewImg.src = '';
+  if (el.customPhotoMeta) el.customPhotoMeta.textContent = '';
+  if (el.customPhotoPreviewWrap) el.customPhotoPreviewWrap.classList.add('hidden');
+}
+
+function compressImageFile(file, { maxDim = 960, quality = 0.78 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('請選擇圖片檔案'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('讀取圖片失敗'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('無法解析此圖片格式'));
+      img.onload = () => {
+        let { width, height } = img;
+        const largest = Math.max(width, height);
+        if (largest > maxDim) {
+          const scale = maxDim / largest;
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('瀏覽器不支援圖片壓縮'));
+          return;
+        }
+        ctx.fillStyle = '#121212';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const commaIdx = dataUrl.indexOf(',');
+        const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
+        const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
+        resolve({ dataUrl, base64, mimeType: 'image/jpeg', kb, width, height });
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleCustomPhotoSelected(file) {
+  if (!file) return;
+  try {
+    setAiStatus('正在壓縮圖片…', 'muted');
+    const result = await compressImageFile(file);
+    state.pendingCustomImageDataUrl = result.dataUrl;
+    state.pendingCustomImageBase64 = result.base64;
+    if (el.customPhotoPreviewImg) el.customPhotoPreviewImg.src = result.dataUrl;
+    if (el.customPhotoMeta) {
+      el.customPhotoMeta.textContent = `${result.width}×${result.height} px・約 ${result.kb} KB`;
+    }
+    if (el.customPhotoPreviewWrap) el.customPhotoPreviewWrap.classList.remove('hidden');
+    setAiStatus('照片已就緒！可直接按「✨ AI 辨識展牌並生成導覽」，或直接儲存。', 'gold');
+  } catch (err) {
+    clearCustomPhotoPreview();
+    setAiStatus(err.message || '圖片處理失敗，請改選其他照片', 'error');
+  }
+}
+
+function extractInteractionText(data) {
+  if (data && typeof data.output_text === 'string' && data.output_text.trim()) {
+    return data.output_text;
+  }
+  const chunks = [];
+  if (Array.isArray(data?.steps)) {
+    for (const step of data.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const item of step.content) {
+          if (item?.type === 'text' && typeof item.text === 'string') {
+            chunks.push(item.text);
+          }
+        }
+      }
+    }
+  }
+  return chunks.join('\n').trim();
+}
+
+function parseJsonFromModelText(rawText) {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('AI 回傳格式無法解析，請重試一次');
+  }
+}
+
+async function recognizeArtworkFromPhoto() {
+  if (state.isAiRecognizing) return;
+
+  if (!state.pendingCustomImageBase64) {
+    setAiStatus('請先「拍照」或「從相簿選擇」展牌／作品照片，再執行 AI 辨識。', 'gold');
+    showToast('請先拍照或選擇一張照片');
+    return;
+  }
+
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.remove('hidden');
+    setAiStatus('請先在下方填入 Gemini API Key（僅存於本機），儲存後再點一次辨識。', 'gold');
+    if (el.aiKeyInlineInput) el.aiKeyInlineInput.focus();
+    return;
+  }
+
+  const ex = state.currentExhibition;
+  const exContext = ex ? `展覽：「${ex.title}」（${ex.venue}）` : '美術館展覽';
+  const prompt = [
+    `你是一位專業且親切的台灣美術館語音導覽員。`,
+    `目前參觀的${exContext}。`,
+    `請仔細辨識這張展牌或藝術作品照片，並嚴格只輸出一個合法的 JSON 物件（不要加上任何 markdown 說明文字），欄位如下：`,
+    `{`,
+    `  "artist": "藝術家中文名（如有英文請附括號；看不清請依作品特徵標註「待確認」）",`,
+    `  "title": "作品名稱（繁體中文；外文展牌請翻譯並保留原名括號）",`,
+    `  "year": "創作年份（未知則填「未知」）",`,
+    `  "medium": "媒材與技法（未知則填「現場補登」）",`,
+    `  "summary": "一句話精華簡介（約 30–50 字，繁體中文）",`,
+    `  "audioScript": "約 1.5 分鐘、約 300–380 字的自然口語台灣繁體中文導覽稿，包含觀看亮點、背景故事與賞析引導",`,
+    `  "highlight": false`,
+    `}`,
+  ].join('\n');
+
+  state.isAiRecognizing = true;
+  if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = true;
+  if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = 'AI 辨識中，請稍候…';
+  setAiStatus(`正在使用 ${GEMINI_MODEL} 辨識展牌並撰寫 1.5 分鐘導覽稿…`, 'gold');
+
+  try {
+    const resp = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        model: GEMINI_MODEL,
+        store: false,
+        input: [
+          { type: 'text', text: prompt },
+          {
+            type: 'image',
+            data: state.pendingCustomImageBase64,
+            mime_type: 'image/jpeg',
+          },
+        ],
+      }),
+    });
+
+    if (!resp.ok) {
+      let detail = '';
+      try {
+        const errJson = await resp.json();
+        detail = errJson?.error?.message || '';
+      } catch {
+        // Ignore
+      }
+      if (resp.status === 401 || resp.status === 403) {
+        if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.remove('hidden');
+        throw new Error('API Key 無效或未啟用權限，請重新確認 Key 設定');
+      }
+      if (resp.status === 429) {
+        throw new Error('已達免費額度上限，請稍後再試');
+      }
+      throw new Error(detail ? `辨識失敗（${resp.status}）：${detail}` : `辨識失敗（HTTP ${resp.status}）`);
+    }
+
+    const data = await resp.json();
+    const rawText = extractInteractionText(data);
+    if (!rawText) {
+      throw new Error('AI 未回傳文字內容，請換一張較清楚的照片重試');
+    }
+
+    const parsed = parseJsonFromModelText(rawText);
+    if (parsed.artist && el.customArtistInput) el.customArtistInput.value = String(parsed.artist).trim();
+    if (parsed.title && el.customTitleInput) el.customTitleInput.value = String(parsed.title).trim();
+    if (parsed.year && el.customYearInput) el.customYearInput.value = String(parsed.year).trim();
+    if (parsed.medium && el.customMediumInput) el.customMediumInput.value = String(parsed.medium).trim();
+    if (parsed.summary && el.customSummaryInput) el.customSummaryInput.value = String(parsed.summary).trim();
+    if (parsed.audioScript && el.customScriptInput) el.customScriptInput.value = String(parsed.audioScript).trim();
+    if (el.customHighlightInput && typeof parsed.highlight === 'boolean') {
+      el.customHighlightInput.checked = parsed.highlight;
+    }
+
+    setAiStatus('辨識完成！已自動填入作品資訊與導覽稿，確認無誤即可按「儲存並立即播放」。', 'success');
+    showToast('AI 展牌辨識完成！');
+  } catch (err) {
+    setAiStatus(err.message || '連線失敗，請檢查網路後重試', 'error');
+    showToast(err.message || 'AI 辨識失敗');
+  } finally {
+    state.isAiRecognizing = false;
+    if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = false;
+    if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = 'AI 辨識展牌並生成導覽';
+  }
+}
+
 function openAddItemModal() {
   if (!state.currentExhibition) return;
   const exId = state.currentExhibition.id;
 
   el.addItemForm.reset();
+  clearCustomPhotoPreview();
+  setAiStatus('');
+  if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.add('hidden');
   el.customIdInput.value = getNextSuggestedId(exId);
   el.customGalleryInput.value = '';
 
@@ -1251,7 +1574,6 @@ function openAddItemModal() {
 
   el.addItemModal.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
-  requestAnimationFrame(() => el.customArtistInput.focus());
 }
 
 function closeAddItemModal() {
@@ -1259,8 +1581,8 @@ function closeAddItemModal() {
   document.body.classList.remove('overflow-hidden');
 }
 
-function handleAddItemSubmit(e) {
-  e.preventDefault();
+function handleAddItemSubmit(e, { autoPlay = false } = {}) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
   if (!state.currentExhibition) return;
   const exId = state.currentExhibition.id;
 
@@ -1272,7 +1594,8 @@ function handleAddItemSubmit(e) {
   const medium = el.customMediumInput.value.trim() || '現場補登';
   const summary = el.customSummaryInput.value.trim();
   const audioScript = el.customScriptInput.value.trim() || summary;
-  const image = el.customImageInput ? el.customImageInput.value.trim() : '';
+  const urlImage = el.customImageInput ? el.customImageInput.value.trim() : '';
+  const image = state.pendingCustomImageDataUrl || urlImage;
   const highlight = el.customHighlightInput.checked;
 
   if (!id || !artist || !title || !summary) {
@@ -1303,8 +1626,10 @@ function handleAddItemSubmit(e) {
 
   const customList = getCustomItems(exId);
   customList.push(newItem);
-  saveCustomItems(exId, customList);
+  const saved = saveCustomItems(exId, customList);
+  if (!saved) return;
 
+  clearCustomPhotoPreview();
   closeAddItemModal();
   renderDetailHeader(state.currentExhibition);
   renderDetailFilters(exId);
@@ -1321,7 +1646,11 @@ function handleAddItemSubmit(e) {
   renderDetailFilters(exId);
   renderArtworks();
   showToast(`已新增 #${newItem.id}「${newItem.title}」至本機`);
-  scrollToArtwork(newItem.id, { flash: true });
+  if (autoPlay) {
+    speakItem(exId, newItem.id, { scroll: true });
+  } else {
+    scrollToArtwork(newItem.id, { flash: true });
+  }
 }
 
 function deleteCustomArtwork(exhibitionId, itemId) {
@@ -1559,6 +1888,7 @@ function openSyncModal() {
     }
   }
   populateVoiceSelect();
+  updateGeminiKeyStatusUI();
   updateSyncSummaryUI();
   el.syncModal.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
@@ -2899,7 +3229,52 @@ function bindEvents() {
   el.addItemModal.addEventListener('click', (e) => {
     if (e.target === el.addItemModal) closeAddItemModal();
   });
-  el.addItemForm.addEventListener('submit', handleAddItemSubmit);
+  el.addItemForm.addEventListener('submit', (e) => handleAddItemSubmit(e, { autoPlay: false }));
+  if (el.addItemSavePlayBtn) {
+    el.addItemSavePlayBtn.addEventListener('click', () => handleAddItemSubmit(null, { autoPlay: true }));
+  }
+  if (el.customCameraBtn && el.customCameraInput) {
+    el.customCameraBtn.addEventListener('click', () => {
+      el.customCameraInput.value = '';
+      el.customCameraInput.click();
+    });
+    el.customCameraInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleCustomPhotoSelected(file);
+    });
+  }
+  if (el.customPhotoBtn && el.customPhotoInput) {
+    el.customPhotoBtn.addEventListener('click', () => {
+      el.customPhotoInput.value = '';
+      el.customPhotoInput.click();
+    });
+    el.customPhotoInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleCustomPhotoSelected(file);
+    });
+  }
+  if (el.customPhotoClearBtn) {
+    el.customPhotoClearBtn.addEventListener('click', () => {
+      clearCustomPhotoPreview();
+      setAiStatus('');
+    });
+  }
+  if (el.aiRecognizeBtn) {
+    el.aiRecognizeBtn.addEventListener('click', recognizeArtworkFromPhoto);
+  }
+  if (el.aiKeyInlineSaveBtn && el.aiKeyInlineInput) {
+    el.aiKeyInlineSaveBtn.addEventListener('click', () => {
+      const val = el.aiKeyInlineInput.value.trim();
+      if (!val) {
+        showToast('請先輸入 Gemini API Key');
+        return;
+      }
+      saveGeminiApiKey(val);
+      el.aiKeyInlineInput.value = '';
+      if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.add('hidden');
+      setAiStatus('API Key 已儲存！現在可以直接點「✨ AI 辨識展牌並生成導覽」。', 'success');
+    });
+  }
   el.exportJsonBtn.addEventListener('click', exportCurrentExhibitionJson);
 
   // Image lightbox close controls
@@ -2956,6 +3331,17 @@ function bindEvents() {
   }
   if (el.gdriveSyncBtn) {
     el.gdriveSyncBtn.addEventListener('click', syncWithGoogleDrive);
+  }
+  if (el.geminiApiKeySaveBtn && el.geminiApiKeyInput) {
+    el.geminiApiKeySaveBtn.addEventListener('click', () => {
+      saveGeminiApiKey(el.geminiApiKeyInput.value);
+    });
+  }
+  if (el.geminiApiKeyClearBtn) {
+    el.geminiApiKeyClearBtn.addEventListener('click', () => {
+      saveGeminiApiKey('');
+      if (el.geminiApiKeyInput) el.geminiApiKeyInput.value = '';
+    });
   }
   if (el.speechVoiceSelect) {
     el.speechVoiceSelect.addEventListener('change', (e) => {

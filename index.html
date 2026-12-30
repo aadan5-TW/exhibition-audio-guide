@@ -337,7 +337,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.12.1</span>
+            <span id="app-version-badge">v1.13.0</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -519,6 +519,90 @@
       </div>
 
       <form id="add-item-form" class="space-y-3.5">
+        <!-- Photo Capture / Upload & AI Placard Recognition -->
+        <div class="p-3.5 rounded-2xl bg-canvas border border-line space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-ink">現場拍照／相簿選圖與 AI 辨識</span>
+            <span class="text-[11px] text-gold/90">自動壓縮省空間</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="custom-camera-btn"
+              type="button"
+              class="min-h-[42px] px-3 rounded-xl bg-card border border-line hover:border-gold/60 active:scale-[0.98] text-xs font-medium text-ink inline-flex items-center justify-center gap-1.5 transition"
+            >
+              <span aria-hidden="true">📷</span>
+              <span>拍照（展牌／作品）</span>
+            </button>
+            <button
+              id="custom-photo-btn"
+              type="button"
+              class="min-h-[42px] px-3 rounded-xl bg-card border border-line hover:border-gold/60 active:scale-[0.98] text-xs font-medium text-ink inline-flex items-center justify-center gap-1.5 transition"
+            >
+              <span aria-hidden="true">🖼️</span>
+              <span>從相簿選擇</span>
+            </button>
+          </div>
+          <input id="custom-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+          <input id="custom-photo-input" type="file" accept="image/*" class="hidden" />
+
+          <div id="custom-photo-preview-wrap" class="hidden rounded-xl bg-card border border-line p-2 flex items-center gap-3">
+            <img
+              id="custom-photo-preview-img"
+              src=""
+              alt="上傳圖片預覽"
+              class="w-16 h-16 rounded-lg object-cover bg-media border border-line shrink-0"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-medium text-ink truncate">已載入本地照片</p>
+              <p id="custom-photo-meta" class="text-[11px] text-muted tabular-nums mt-0.5"></p>
+            </div>
+            <button
+              id="custom-photo-clear-btn"
+              type="button"
+              aria-label="移除照片"
+              class="min-h-[36px] px-2.5 rounded-lg border border-line text-xs text-muted hover:text-ink hover:border-rose-400/60 transition-colors shrink-0"
+            >
+              ✕ 移除
+            </button>
+          </div>
+
+          <button
+            id="ai-recognize-btn"
+            type="button"
+            class="w-full min-h-[44px] px-3 rounded-xl bg-gold/15 border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/25 active:scale-[0.99] inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <span aria-hidden="true">✨</span>
+            <span id="ai-recognize-btn-label">AI 辨識展牌並生成導覽</span>
+          </button>
+
+          <p id="ai-recognize-status" class="hidden text-[11px] leading-relaxed text-muted"></p>
+
+          <div id="ai-key-inline-wrap" class="hidden pt-2 border-t border-line/80 space-y-2">
+            <p class="text-[11px] text-muted leading-relaxed">
+              首次使用請先填入免費的 Gemini API Key（僅存於本機，不會上傳至 GitHub）。
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-gold underline">前往 Google AI Studio 取得 →</a>
+            </p>
+            <div class="flex gap-2">
+              <input
+                id="ai-key-inline-input"
+                type="password"
+                autocomplete="off"
+                placeholder="貼上 AIza..."
+                class="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl bg-card border border-line text-xs text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80"
+              />
+              <button
+                id="ai-key-inline-save-btn"
+                type="button"
+                class="shrink-0 min-h-[40px] px-3.5 rounded-xl bg-gold text-ongold text-xs font-semibold active:brightness-90 transition"
+              >
+                儲存 Key
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-3 gap-2.5">
           <div class="col-span-1">
             <label for="custom-id" class="block text-xs text-muted mb-1">編號 <span class="text-gold">*</span></label>
@@ -616,7 +700,7 @@
         </div>
 
         <div>
-          <label for="custom-image" class="block text-xs text-muted mb-1">圖片網址（選填）</label>
+          <label for="custom-image" class="block text-xs text-muted mb-1">或貼上圖片網址（選填，若已上傳照片將優先使用上傳照片）</label>
           <input
             id="custom-image"
             name="image"
@@ -636,20 +720,32 @@
           <span class="text-xs text-ink">標記為「★ 焦點大師」</span>
         </label>
 
-        <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <div class="space-y-2 pt-2">
           <button
-            id="add-item-cancel-btn"
+            id="add-item-save-play-btn"
             type="button"
-            class="min-h-[46px] rounded-xl bg-canvas border border-line text-sm font-medium text-muted hover:text-ink transition-colors"
+            class="w-full min-h-[46px] rounded-xl bg-gold text-ongold text-sm font-semibold active:brightness-90 inline-flex items-center justify-center gap-2 transition"
           >
-            取消
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M6 4.5v15l13-7.5L6 4.5z" />
+            </svg>
+            <span>儲存並立即播放</span>
           </button>
-          <button
-            type="submit"
-            class="min-h-[46px] rounded-xl bg-gold text-ongold text-sm font-semibold active:brightness-90 transition"
-          >
-            儲存至本機
-          </button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              id="add-item-cancel-btn"
+              type="button"
+              class="min-h-[44px] rounded-xl bg-canvas border border-line text-sm font-medium text-muted hover:text-ink transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="min-h-[44px] rounded-xl bg-card border border-gold/60 text-sm font-semibold text-gold hover:bg-gold/10 active:scale-[0.99] transition"
+            >
+              儲存至本機
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -825,6 +921,52 @@
         </div>
       </section>
 
+      <!-- Section 4: Gemini AI Placard Recognition Settings -->
+      <section class="mt-4 p-4 rounded-2xl bg-canvas/70 border border-line">
+        <h4 class="text-sm font-semibold text-ink mb-1">✨ AI 展牌辨識設定（Gemini API）</h4>
+        <p class="text-xs text-muted leading-relaxed mb-3">
+          現場拍攝展牌或作品時，自動辨識標題、藝術家、媒材並生成約 1.5 分鐘繁體中文口語導覽稿（模型：<code class="text-gold/90">gemini-helium</code>）。金鑰<strong>僅存於本機瀏覽器</strong>，不會寫入備份檔或上傳 GitHub。
+        </p>
+
+        <div class="space-y-2.5">
+          <div>
+            <label for="gemini-api-key-input" class="block text-xs text-muted mb-1">Gemini API Key</label>
+            <input
+              id="gemini-api-key-input"
+              type="password"
+              autocomplete="off"
+              placeholder="貼上 AIza...（僅存於本機瀏覽器）"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-card border border-line text-xs text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              id="gemini-api-key-save-btn"
+              type="button"
+              class="col-span-2 min-h-[42px] px-3 rounded-xl bg-gold text-ongold text-xs font-semibold active:brightness-90 transition"
+            >
+              儲存 API Key
+            </button>
+            <button
+              id="gemini-api-key-clear-btn"
+              type="button"
+              class="min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs font-medium text-muted hover:text-ink hover:border-rose-400/60 transition"
+            >
+              清除
+            </button>
+          </div>
+
+          <p id="gemini-api-key-status" class="text-[11px] text-muted min-h-[16px]">
+            尚未設定 API Key
+          </p>
+
+          <p class="text-[11px] text-muted leading-relaxed">
+            免費申請：<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-gold underline">Google AI Studio（Create API key）</a>
+          </p>
+        </div>
+      </section>
+
       <div class="mt-4 pt-3.5 border-t border-line/70">
         <button
           id="open-changelog-from-sync"
@@ -832,7 +974,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.12.1</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.13.0</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -852,7 +994,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.12.1</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.13.0</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -992,6 +1134,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.12.1"></script>
+  <script type="module" src="./app.js?v=1.13.0"></script>
 </body>
 </html>
