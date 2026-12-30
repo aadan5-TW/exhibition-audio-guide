@@ -7,11 +7,20 @@
 const SPEECH_RATES = [0.8, 1.0, 1.25, 1.5];
 const PREF_AUTO_PLAY_KEY = 'pref_auto_play_next';
 const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
+const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.6.0';
+const APP_VERSION = 'v1.7.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.7.0',
+    date: '2026-12-30',
+    items: [
+      '新增「深色／淺色模式」一鍵切換（預設暗色逛展模式，淺色採用美術館暖白紙本配色，自動記憶偏好）',
+      '修復手機端點擊版本號碼未開啟更新紀錄視窗，加大觸控區並加入腳本防快取機制',
+    ],
+  },
   {
     version: 'v1.6.0',
     date: '2026-12-30',
@@ -1501,6 +1510,60 @@ function closeSyncModal() {
   document.body.classList.remove('overflow-hidden');
 }
 
+// ==================== THEME (DARK / LIGHT) ====================
+
+const SUN_ICON_SVG =
+  '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const MOON_ICON_SVG =
+  '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+function getCurrentTheme() {
+  try {
+    return localStorage.getItem(PREF_THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  }
+}
+
+function applyTheme(theme, { persist = true } = {}) {
+  const mode = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = mode;
+  document.documentElement.classList.toggle('dark', mode === 'dark');
+
+  const meta = document.getElementById('theme-color-meta');
+  if (meta) {
+    meta.setAttribute('content', mode === 'light' ? '#F6F4EF' : '#121212');
+  }
+
+  if (persist) {
+    try {
+      localStorage.setItem(PREF_THEME_KEY, mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const isLight = mode === 'light';
+  const nextLabel = isLight ? '深色模式' : '淺色模式';
+  const nextAria = isLight ? '切換深色模式' : '切換淺色模式';
+  const nextIcon = isLight ? MOON_ICON_SVG : SUN_ICON_SVG;
+
+  document.querySelectorAll('[data-toggle-theme]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(isLight));
+    btn.setAttribute('aria-label', nextAria);
+    const iconEl = btn.querySelector('[data-theme-icon]');
+    if (iconEl) iconEl.innerHTML = nextIcon;
+    const labelEl = btn.querySelector('[data-theme-label]');
+    if (labelEl) labelEl.textContent = nextLabel;
+  });
+}
+
+function toggleTheme() {
+  const next = getCurrentTheme() === 'light' ? 'dark' : 'light';
+  applyTheme(next, { persist: true });
+  showToast(next === 'light' ? '已切換為淺色模式' : '已切換為深色逛展模式');
+}
+
 // ==================== VERSION & CHANGELOG ====================
 
 function renderVersionAndChangelog() {
@@ -1513,7 +1576,7 @@ function renderVersionAndChangelog() {
     const isLatest = idx === 0;
     const borderCls = isLatest ? 'border-gold/50 bg-gold/5' : 'border-line bg-canvas/70';
     const badgeCls = isLatest
-      ? 'bg-gold text-canvas'
+      ? 'bg-gold text-ongold'
       : 'bg-card border border-line text-muted';
     const itemsHtml = entry.items
       .map((line) => `<li class="leading-relaxed">${escapeHtml(line)}</li>`)
@@ -1876,7 +1939,7 @@ function renderHomeFilterTabs() {
   el.homeFilterBtns.forEach((btn) => {
     const isActive = btn.dataset.homeFilter === state.homeFilter;
     btn.classList.toggle('bg-gold', isActive);
-    btn.classList.toggle('text-canvas', isActive);
+    btn.classList.toggle('text-ongold', isActive);
     btn.classList.toggle('border-gold', isActive);
     btn.classList.toggle('bg-card', !isActive);
     btn.classList.toggle('text-muted', !isActive);
@@ -2029,7 +2092,7 @@ function renderDetailFilters(exhibitionId) {
     .map((opt) => {
       const isActive = state.detailFilter === opt.id;
       const cls = isActive
-        ? 'bg-gold text-canvas border-gold'
+        ? 'bg-gold text-ongold border-gold'
         : 'bg-card text-muted border-line hover:text-ink';
       return `
         <button
@@ -2077,10 +2140,10 @@ function renderArtworks() {
       const cardBorder = isCurrent ? 'artwork-playing-glow' : 'border-line';
 
       const playBtnClass = isPlaying
-        ? 'bg-gold text-canvas border-gold'
+        ? 'bg-gold text-ongold border-gold'
         : isCurrent
         ? 'bg-gold/20 text-gold border-gold'
-        : 'bg-gold text-canvas border-gold hover:brightness-105';
+        : 'bg-gold text-ongold border-gold hover:brightness-105';
 
       const durationLabel = formatEstimatedDuration(item.audioScript || item.summary || '', state.speechRate);
       const basePlayLabel = item.audioFile ? '播放 AI 導覽' : '播放語音導覽';
@@ -2165,7 +2228,7 @@ function renderArtworks() {
                   data-zoom-image="${escapeHtml(item.image)}"
                   data-zoom-title="#${escapeHtml(item.id)} ${escapeHtml(item.title)}"
                   data-zoom-artist="${escapeHtml(item.artist)}"
-                  class="mt-3 h-64 w-full overflow-hidden rounded-xl bg-[#0D0D0D] border border-line/80 hover:border-gold/50 transition-colors focus:outline-none focus:ring-2 focus:ring-gold/50 flex items-center justify-center p-1"
+                  class="mt-3 h-64 w-full overflow-hidden rounded-xl bg-media border border-line/80 hover:border-gold/50 transition-colors focus:outline-none focus:ring-2 focus:ring-gold/50 flex items-center justify-center p-1"
                   aria-label="放大檢視 ${escapeHtml(item.title)}"
                 >
                   <img
@@ -2460,16 +2523,20 @@ function bindEvents() {
     el.speechVoiceTestBtn.addEventListener('click', testSelectedVoice);
   }
 
-  // Changelog modal controls
-  if (el.openChangelogBtn) {
-    el.openChangelogBtn.addEventListener('click', openChangelogModal);
-  }
-  if (el.openChangelogFromSync) {
-    el.openChangelogFromSync.addEventListener('click', () => {
+  // Theme toggle buttons (Home & Detail)
+  document.querySelectorAll('[data-toggle-theme]').forEach((btn) => {
+    btn.addEventListener('click', toggleTheme);
+  });
+
+  // Changelog modal controls (delegated for reliable mobile taps)
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-open-changelog]');
+    if (!trigger) return;
+    if (el.syncModal && !el.syncModal.classList.contains('hidden')) {
       closeSyncModal();
-      openChangelogModal();
-    });
-  }
+    }
+    openChangelogModal();
+  });
   if (el.changelogCloseBtn) {
     el.changelogCloseBtn.addEventListener('click', closeChangelogModal);
   }
@@ -2613,6 +2680,7 @@ function bindEvents() {
 
 // ==================== INIT ====================
 
+applyTheme(getCurrentTheme(), { persist: false });
 renderVersionAndChangelog();
 initSpeechVoices();
 updateAutoPlayBtnUI();
