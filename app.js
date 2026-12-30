@@ -169,6 +169,40 @@ function setVisited(exhibitionId, itemId, visited) {
   }
 }
 
+function getFavoriteKey(exhibitionId, itemId) {
+  return `favorite_${exhibitionId}_${itemId}`;
+}
+
+function isFavorite(exhibitionId, itemId) {
+  try {
+    return localStorage.getItem(getFavoriteKey(exhibitionId, itemId)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setFavorite(exhibitionId, itemId, fav) {
+  try {
+    const key = getFavoriteKey(exhibitionId, itemId);
+    if (fav) {
+      localStorage.setItem(key, 'true');
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage quota or private mode failures
+  }
+}
+
+function getFavoriteCount(exhibitionId) {
+  const items = getAllItems(exhibitionId);
+  let count = 0;
+  for (const item of items) {
+    if (isFavorite(exhibitionId, item.id)) count += 1;
+  }
+  return count;
+}
+
 function getCustomItems(exhibitionId) {
   try {
     const raw = localStorage.getItem(getCustomItemsKey(exhibitionId));
@@ -935,10 +969,12 @@ function getFilteredArtworks(exhibitionId) {
   const query = state.searchQuery.trim().toLowerCase();
 
   return items.filter((item) => {
+    if (state.detailFilter === 'favorite' && !isFavorite(exhibitionId, item.id)) return false;
     if (state.detailFilter === 'highlight' && !item.highlight) return false;
     if (state.detailFilter === 'unvisited' && isVisited(exhibitionId, item.id)) return false;
     if (
       state.detailFilter !== 'all' &&
+      state.detailFilter !== 'favorite' &&
       state.detailFilter !== 'highlight' &&
       state.detailFilter !== 'unvisited' &&
       item.gallery !== state.detailFilter
@@ -1008,6 +1044,7 @@ function renderHome() {
     .map((ex, index) => {
       const progress = getProgress(ex.id);
       const customCount = getCustomItems(ex.id).length;
+      const favCount = getFavoriteCount(ex.id);
       const isUpcoming = ex.status === 'upcoming';
       const statusText = isUpcoming ? '即將前往' : '已參觀回顧';
       const statusBadgeClass = isUpcoming
@@ -1074,9 +1111,16 @@ function renderHome() {
             }
 
             <div class="mt-4 pt-3 border-t border-line/80">
-              <div class="flex items-center justify-between text-xs mb-1.5">
+              <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
                 <span class="text-muted">導覽進度${customCount > 0 ? `（含補登 ${customCount}）` : ''}</span>
-                <span class="font-medium text-ink tabular-nums">已聽 ${progress.visitedCount} / ${progress.totalCount} 件</span>
+                <div class="flex items-center gap-2">
+                  ${
+                    favCount > 0
+                      ? `<span class="inline-flex items-center gap-0.5 text-[11px] font-medium text-rose-400 tabular-nums">♥ ${favCount}</span>`
+                      : ''
+                  }
+                  <span class="font-medium text-ink tabular-nums">已聽 ${progress.visitedCount} / ${progress.totalCount} 件</span>
+                </div>
               </div>
               <div class="h-1.5 w-full bg-canvas rounded-full overflow-hidden">
                 <div class="h-full bg-gold rounded-full transition-all duration-300" style="width: ${progress.percent}%"></div>
@@ -1107,6 +1151,7 @@ function renderDetailHeader(ex) {
 
 function renderDetailFilters(exhibitionId) {
   const items = getAllItems(exhibitionId);
+  const favCount = getFavoriteCount(exhibitionId);
   const galleries = [];
   for (const item of items) {
     if (item.gallery && !galleries.includes(item.gallery)) {
@@ -1116,6 +1161,7 @@ function renderDetailFilters(exhibitionId) {
 
   const options = [
     { id: 'all', label: '全部' },
+    { id: 'favorite', label: favCount > 0 ? `♥ 我的最愛 (${favCount})` : '♥ 我的最愛' },
     { id: 'highlight', label: '焦點大師' },
     { id: 'unvisited', label: '未閱覽' },
     ...galleries.map((g) => ({ id: g, label: g })),
@@ -1160,6 +1206,7 @@ function renderArtworks() {
   const html = list
     .map((item) => {
       const visited = isVisited(ex.id, item.id);
+      const fav = isFavorite(ex.id, item.id);
       const custom = isCustomItem(ex.id, item.id);
       const isCurrent =
         state.player.exhibitionId === ex.id &&
@@ -1215,12 +1262,25 @@ function renderArtworks() {
               }
             </div>
 
-            <div class="shrink-0 flex items-center gap-1">
+            <div class="shrink-0 flex items-center gap-0.5">
               ${
                 custom
                   ? `<button type="button" data-delete-custom="${escapeHtml(item.id)}" class="min-h-[36px] px-2 rounded-lg text-[11px] text-muted hover:text-red-400 hover:bg-line/40 transition-colors">刪除</button>`
                   : ''
               }
+              <!-- Favorite heart toggle -->
+              <button
+                type="button"
+                data-toggle-favorite="${escapeHtml(item.id)}"
+                aria-pressed="${fav}"
+                aria-label="${fav ? '取消我的最愛' : '加入我的最愛'}"
+                title="${fav ? '取消我的最愛' : '加入我的最愛'}"
+                class="min-h-[36px] min-w-[36px] rounded-lg inline-flex items-center justify-center hover:bg-line/40 active:scale-95 transition ${fav ? 'text-rose-400' : 'text-muted hover:text-rose-400'}"
+              >
+                <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="${fav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+              </button>
               <!-- Visited toggle checkbox -->
               <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2 -mr-1 rounded-lg cursor-pointer select-none hover:bg-line/40 transition-colors">
                 <input
@@ -1498,6 +1558,17 @@ function bindEvents() {
   el.artworkList.addEventListener('click', (e) => {
     if (!state.currentExhibition) return;
     const exId = state.currentExhibition.id;
+
+    const favBtn = e.target.closest('[data-toggle-favorite]');
+    if (favBtn) {
+      const itemId = favBtn.dataset.toggleFavorite;
+      const nextFav = !isFavorite(exId, itemId);
+      setFavorite(exId, itemId, nextFav);
+      renderDetailFilters(exId);
+      renderArtworks();
+      showToast(nextFav ? `已將 #${itemId} 加入「我的最愛」` : `已將 #${itemId} 從「我的最愛」移除`);
+      return;
+    }
 
     const zoomBtn = e.target.closest('[data-zoom-image]');
     if (zoomBtn) {
