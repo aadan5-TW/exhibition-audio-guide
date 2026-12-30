@@ -927,6 +927,7 @@ function exportCurrentExhibitionJson() {
 // ==================== BACKUP, RESTORE & GOOGLE DRIVE SYNC ====================
 
 const GDRIVE_CLIENT_ID_KEY = 'pref_gdrive_client_id';
+const DEFAULT_GDRIVE_CLIENT_ID = '818117960890-l6jt8vsu3vunpnrfmrqbs5gtd9hbeo3b.apps.googleusercontent.com';
 const LAST_SYNC_AT_KEY = 'pref_last_sync_at';
 const GDRIVE_SYNC_FILENAME = 'exhibition-guide-sync.json';
 const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -1113,9 +1114,9 @@ function openSyncModal() {
   if (!el.syncModal) return;
   if (el.gdriveClientIdInput) {
     try {
-      el.gdriveClientIdInput.value = localStorage.getItem(GDRIVE_CLIENT_ID_KEY) || '';
+      el.gdriveClientIdInput.value = localStorage.getItem(GDRIVE_CLIENT_ID_KEY) || DEFAULT_GDRIVE_CLIENT_ID;
     } catch {
-      // Ignore
+      el.gdriveClientIdInput.value = DEFAULT_GDRIVE_CLIENT_ID;
     }
   }
   updateSyncSummaryUI();
@@ -1216,7 +1217,7 @@ function requestGoogleAccessToken(clientId) {
 }
 
 async function syncWithGoogleDrive() {
-  const clientId = el.gdriveClientIdInput?.value.trim() || '';
+  const clientId = el.gdriveClientIdInput?.value.trim() || DEFAULT_GDRIVE_CLIENT_ID;
   if (!clientId) {
     showToast('請先貼上 Google OAuth Client ID');
     el.gdriveClientIdInput?.focus();
