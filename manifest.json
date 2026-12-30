@@ -1,0 +1,20 @@
+{
+  "name": "個人展覽足跡與語音導覽圖鑑",
+  "short_name": "展覽導覽",
+  "description": "暗色系逛展友善的純前端個人展覽紀錄與 Web Speech API 語音導覽圖鑑。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "lang": "zh-TW",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

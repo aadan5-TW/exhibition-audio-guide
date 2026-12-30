@@ -1,0 +1,1421 @@
+/**
+ * 個人展覽足跡與語音導覽圖鑑
+ * Pure frontend ES Module — GitHub Pages & Mobile-first friendly
+ * Supports 66+ artwork exhibitions: Auto-Play Next, Auto-Scroll Glow, Quick Jump, Custom Add & Export JSON
+ */
+
+const SPEECH_RATES = [0.8, 1.0, 1.25, 1.5];
+const PREF_AUTO_PLAY_KEY = 'pref_auto_play_next';
+const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+function loadAutoPlayPref() {
+  try {
+    return localStorage.getItem(PREF_AUTO_PLAY_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+const state = {
+  exhibitions: [],
+  itemsCache: new Map(), // exhibitionId -> base items[] from JSON
+  currentView: 'home',   // 'home' | 'detail'
+  homeFilter: 'all',     // 'all' | 'upcoming' | 'visited'
+  currentExhibition: null,
+  detailFilter: 'all',   // 'all' | 'highlight' | 'unvisited' | galleryName
+  searchQuery: '',
+  expandedScripts: new Set(), // `${exhibitionId}_${itemId}`
+  speechRate: 1.0,
+  autoPlayNext: loadAutoPlayPref(),
+  preferredVoice: null,
+  player: {
+    exhibitionId: null,
+    itemId: null,
+    status: 'idle', // 'idle' | 'playing' | 'paused'
+    token: 0,
+  },
+};
+
+// DOM references
+const el = {
+  homeView: document.getElementById('home-view'),
+  detailView: document.getElementById('detail-view'),
+  totalStats: document.getElementById('total-stats'),
+  exhibitionList: document.getElementById('exhibition-list'),
+  homeFilterBtns: document.querySelectorAll('[data-home-filter]'),
+
+  backBtn: document.getElementById('back-btn'),
+  detailTitle: document.getElementById('detail-title'),
+  detailMeta: document.getElementById('detail-meta'),
+  detailProgressLabel: document.getElementById('detail-progress-label'),
+  detailProgressBar: document.getElementById('detail-progress-bar'),
+  detailProgressBarWrap: document.getElementById('detail-progress-bar-wrap'),
+  searchInput: document.getElementById('search-input'),
+  searchClearBtn: document.getElementById('search-clear-btn'),
+  jumpInput: document.getElementById('jump-input'),
+  jumpBtn: document.getElementById('jump-btn'),
+  jumpSelect: document.getElementById('jump-select'),
+  addItemBtn: document.getElementById('add-item-btn'),
+  exportJsonBtn: document.getElementById('export-json-btn'),
+  exportJsonLabel: document.getElementById('export-json-label'),
+  detailFilters: document.getElementById('detail-filters'),
+  artworkList: document.getElementById('artwork-list'),
+
+  addItemModal: document.getElementById('add-item-modal'),
+  addItemCloseBtn: document.getElementById('add-item-close-btn'),
+  addItemCancelBtn: document.getElementById('add-item-cancel-btn'),
+  addItemForm: document.getElementById('add-item-form'),
+  customIdInput: document.getElementById('custom-id'),
+  customGalleryInput: document.getElementById('custom-gallery'),
+  gallerySuggestions: document.getElementById('gallery-suggestions'),
+  customArtistInput: document.getElementById('custom-artist'),
+  customTitleInput: document.getElementById('custom-title'),
+  customYearInput: document.getElementById('custom-year'),
+  customMediumInput: document.getElementById('custom-medium'),
+  customSummaryInput: document.getElementById('custom-summary'),
+  customScriptInput: document.getElementById('custom-script'),
+  customHighlightInput: document.getElementById('custom-highlight'),
+
+  stickyPlayer: document.getElementById('sticky-player'),
+  playerEq: document.getElementById('player-eq'),
+  playerStatus: document.getElementById('player-status'),
+  playerTitle: document.getElementById('player-title'),
+  playerArtist: document.getElementById('player-artist'),
+  playerAutoBtn: document.getElementById('player-auto-btn'),
+  playerSpeedBtn: document.getElementById('player-speed-btn'),
+  playerPrevBtn: document.getElementById('player-prev-btn'),
+  playerToggleBtn: document.getElementById('player-toggle-btn'),
+  playerToggleIcon: document.getElementById('player-toggle-icon'),
+  playerToggleLabel: document.getElementById('player-toggle-label'),
+  playerNextBtn: document.getElementById('player-next-btn'),
+  playerStopBtn: document.getElementById('player-stop-btn'),
+
+  toast: document.getElementById('toast'),
+};
+
+let toastTimer = null;
+let autoNextTimer = null;
+
+// ==================== UTILITIES ====================
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showToast(message) {
+  if (!el.toast) return;
+  el.toast.textContent = message;
+  el.toast.classList.remove('opacity-0', 'translate-y-2');
+  el.toast.classList.add('opacity-100', 'translate-y-0');
+
+  if (state.player.status !== 'idle') {
+    el.toast.classList.add('bottom-36');
+    el.toast.classList.remove('bottom-8');
+  } else {
+    el.toast.classList.add('bottom-8');
+    el.toast.classList.remove('bottom-36');
+  }
+
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.toast.classList.add('opacity-0', 'translate-y-2');
+    el.toast.classList.remove('opacity-100', 'translate-y-0');
+  }, 2600);
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  return dateStr.replace(/-/g, '.');
+}
+
+function getStorageKey(exhibitionId, itemId) {
+  return `visited_${exhibitionId}_${itemId}`;
+}
+
+function getCustomItemsKey(exhibitionId) {
+  return `custom_items_${exhibitionId}`;
+}
+
+function isVisited(exhibitionId, itemId) {
+  try {
+    return localStorage.getItem(getStorageKey(exhibitionId, itemId)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setVisited(exhibitionId, itemId, visited) {
+  try {
+    const key = getStorageKey(exhibitionId, itemId);
+    if (visited) {
+      localStorage.setItem(key, 'true');
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage quota or private mode failures
+  }
+}
+
+function getCustomItems(exhibitionId) {
+  try {
+    const raw = localStorage.getItem(getCustomItemsKey(exhibitionId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomItems(exhibitionId, items) {
+  try {
+    if (!items || items.length === 0) {
+      localStorage.removeItem(getCustomItemsKey(exhibitionId));
+    } else {
+      localStorage.setItem(getCustomItemsKey(exhibitionId), JSON.stringify(items));
+    }
+  } catch {
+    showToast('無法寫入本機儲存空間，請檢查瀏覽器設定');
+  }
+}
+
+function compareItemIds(a, b) {
+  const numA = parseInt(String(a.id).trim(), 10);
+  const numB = parseInt(String(b.id).trim(), 10);
+  if (!Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
+    return numA - numB;
+  }
+  return String(a.id || '').localeCompare(String(b.id || ''), 'zh-Hant', { numeric: true });
+}
+
+function getAllItems(exhibitionId) {
+  const base = state.itemsCache.get(exhibitionId) || [];
+  const custom = getCustomItems(exhibitionId);
+  return [...base, ...custom].sort(compareItemIds);
+}
+
+function isCustomItem(exhibitionId, itemId) {
+  return getCustomItems(exhibitionId).some((item) => item.id === itemId);
+}
+
+function getProgress(exhibitionId) {
+  const items = getAllItems(exhibitionId);
+  const totalCount = items.length;
+  let visitedCount = 0;
+  for (const item of items) {
+    if (isVisited(exhibitionId, item.id)) {
+      visitedCount += 1;
+    }
+  }
+  const percent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  return { visitedCount, totalCount, percent };
+}
+
+function findExhibition(exhibitionId) {
+  return state.exhibitions.find((ex) => ex.id === exhibitionId) || null;
+}
+
+function findItem(exhibitionId, itemId) {
+  const items = getAllItems(exhibitionId);
+  return items.find((item) => item.id === itemId) || null;
+}
+
+function formatRate(rate) {
+  return Number.isInteger(rate) ? `${rate}.0x` : `${rate}x`;
+}
+
+// ==================== SCROLL & HIGHLIGHT ====================
+
+function scrollToArtwork(itemId, { flash = false, focusPlay = false } = {}) {
+  requestAnimationFrame(() => {
+    const card = el.artworkList.querySelector(`[data-item-card="${CSS.escape(itemId)}"]`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    if (flash) {
+      card.classList.remove('artwork-jump-flash');
+      void card.offsetWidth; // trigger reflow for repeated jumps
+      card.classList.add('artwork-jump-flash');
+      setTimeout(() => {
+        card.classList.remove('artwork-jump-flash');
+      }, 1900);
+    }
+
+    if (focusPlay) {
+      const playBtn = card.querySelector('[data-play-item]');
+      if (playBtn) {
+        playBtn.focus({ preventScroll: true });
+      }
+    }
+  });
+}
+
+// ==================== WEB SPEECH API ====================
+
+function resolvePreferredVoice() {
+  if (!HAS_SPEECH) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (voices.length === 0) return null;
+
+  const normalize = (lang) => String(lang || '').toLowerCase().replace('_', '-');
+
+  const exactTw = voices.find((v) => normalize(v.lang) === 'zh-tw');
+  if (exactTw) return exactTw;
+
+  const startsTw = voices.find((v) => normalize(v.lang).startsWith('zh-tw'));
+  if (startsTw) return startsTw;
+
+  const hant = voices.find((v) => normalize(v.lang).includes('zh-hant'));
+  if (hant) return hant;
+
+  const anyZh = voices.find((v) => normalize(v.lang).startsWith('zh'));
+  if (anyZh) return anyZh;
+
+  return null;
+}
+
+function initSpeechVoices() {
+  if (!HAS_SPEECH) return;
+  state.preferredVoice = resolvePreferredVoice();
+  if (typeof window.speechSynthesis.addEventListener === 'function') {
+    window.speechSynthesis.addEventListener('voiceschanged', () => {
+      state.preferredVoice = resolvePreferredVoice();
+    });
+  } else {
+    window.speechSynthesis.onvoiceschanged = () => {
+      state.preferredVoice = resolvePreferredVoice();
+    };
+  }
+}
+
+function clearAutoNextTimer() {
+  if (autoNextTimer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+}
+
+function getActivePlaybackList(exhibitionId, currentItemId) {
+  const fullList = getAllItems(exhibitionId);
+  if (state.currentView === 'detail' && state.currentExhibition?.id === exhibitionId) {
+    const filtered = getFilteredArtworks(exhibitionId);
+    if (filtered.some((item) => item.id === currentItemId)) {
+      return filtered;
+    }
+  }
+  return fullList;
+}
+
+function getAdjacentItem(exhibitionId, currentItemId, delta) {
+  const sourceList = getActivePlaybackList(exhibitionId, currentItemId);
+  const curIndex = sourceList.findIndex((item) => item.id === currentItemId);
+  if (curIndex === -1) return null;
+  const nextIndex = curIndex + delta;
+  if (nextIndex < 0 || nextIndex >= sourceList.length) return null;
+  return sourceList[nextIndex];
+}
+
+function stopSpeech() {
+  clearAutoNextTimer();
+  state.player.token += 1;
+  state.player.exhibitionId = null;
+  state.player.itemId = null;
+  state.player.status = 'idle';
+
+  if (HAS_SPEECH) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+  }
+
+  updateStickyPlayerUI();
+  if (state.currentView === 'detail') {
+    renderArtworks();
+  }
+}
+
+function speakItem(exhibitionId, itemId, { scroll = false } = {}) {
+  const item = findItem(exhibitionId, itemId);
+  if (!item) return;
+
+  clearAutoNextTimer();
+  // Mark as visited immediately on play
+  setVisited(exhibitionId, itemId, true);
+
+  if (!HAS_SPEECH) {
+    state.player.exhibitionId = exhibitionId;
+    state.player.itemId = itemId;
+    state.player.status = 'paused';
+    showToast('此瀏覽器不支援語音朗讀，已標記為已閱覽並展開文字稿');
+    state.expandedScripts.add(`${exhibitionId}_${itemId}`);
+    updateProgressUI();
+    updateStickyPlayerUI();
+    if (state.currentView === 'detail') {
+      renderArtworks();
+      if (scroll && state.currentExhibition?.id === exhibitionId) {
+        scrollToArtwork(itemId, { flash: false });
+      }
+    }
+    return;
+  }
+
+  // Guard against stale callbacks from previous cancel()
+  state.player.token += 1;
+  const activeToken = state.player.token;
+
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Ignore
+  }
+
+  state.player.exhibitionId = exhibitionId;
+  state.player.itemId = itemId;
+  state.player.status = 'playing';
+
+  const voice = state.preferredVoice || resolvePreferredVoice();
+  if (voice) state.preferredVoice = voice;
+
+  const speechText = `${item.title}，${item.artist}。${item.audioScript || item.summary || ''}`;
+  const utterance = new SpeechSynthesisUtterance(speechText);
+  utterance.lang = 'zh-TW';
+  utterance.rate = state.speechRate;
+  utterance.pitch = 1.0;
+  if (voice) {
+    utterance.voice = voice;
+  }
+
+  utterance.onend = () => {
+    if (state.player.token !== activeToken) return;
+
+    setVisited(exhibitionId, itemId, true);
+    updateProgressUI();
+
+    if (state.autoPlayNext) {
+      const nextItem = getAdjacentItem(exhibitionId, itemId, 1);
+      if (nextItem) {
+        clearAutoNextTimer();
+        autoNextTimer = setTimeout(() => {
+          if (state.player.token !== activeToken) return;
+          speakItem(exhibitionId, nextItem.id, { scroll: true });
+        }, 350);
+        return;
+      }
+      state.player.status = 'idle';
+      state.player.exhibitionId = null;
+      state.player.itemId = null;
+      updateStickyPlayerUI();
+      if (state.currentView === 'detail') renderArtworks();
+      showToast('已完成本清單所有語音導覽');
+      return;
+    }
+
+    state.player.status = 'idle';
+    state.player.exhibitionId = null;
+    state.player.itemId = null;
+    updateStickyPlayerUI();
+    if (state.currentView === 'detail') renderArtworks();
+  };
+
+  utterance.onerror = (event) => {
+    if (state.player.token !== activeToken) return;
+    const code = event?.error;
+    if (code === 'canceled' || code === 'interrupted') return;
+    state.player.status = 'paused';
+    showToast('語音播放發生錯誤，請改用文字稿閱讀');
+    updateStickyPlayerUI();
+    if (state.currentView === 'detail') renderArtworks();
+  };
+
+  updateProgressUI();
+  updateStickyPlayerUI();
+  if (state.currentView === 'detail') {
+    renderArtworks();
+    if (scroll && state.currentExhibition?.id === exhibitionId) {
+      scrollToArtwork(itemId);
+    }
+  }
+
+  try {
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    state.player.status = 'paused';
+    showToast('無法啟動語音播放器，請再點擊一次');
+    updateStickyPlayerUI();
+  }
+}
+
+function togglePlayForItem(exhibitionId, itemId) {
+  const isSame =
+    state.player.exhibitionId === exhibitionId &&
+    state.player.itemId === itemId;
+
+  if (!isSame || state.player.status === 'idle') {
+    speakItem(exhibitionId, itemId);
+    return;
+  }
+
+  if (!HAS_SPEECH) {
+    showToast('此瀏覽器不支援語音朗讀');
+    return;
+  }
+
+  if (state.player.status === 'playing') {
+    clearAutoNextTimer();
+    try {
+      window.speechSynthesis.pause();
+    } catch {
+      // Ignore
+    }
+    state.player.status = 'paused';
+    updateStickyPlayerUI();
+    if (state.currentView === 'detail') renderArtworks();
+  } else if (state.player.status === 'paused') {
+    if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
+      try {
+        window.speechSynthesis.resume();
+        state.player.status = 'playing';
+        updateStickyPlayerUI();
+        if (state.currentView === 'detail') renderArtworks();
+        return;
+      } catch {
+        // Fallback to fresh speak below
+      }
+    }
+    speakItem(exhibitionId, itemId);
+  }
+}
+
+function toggleAutoPlayNext() {
+  state.autoPlayNext = !state.autoPlayNext;
+  try {
+    localStorage.setItem(PREF_AUTO_PLAY_KEY, String(state.autoPlayNext));
+  } catch {
+    // Ignore
+  }
+  updateAutoPlayBtnUI();
+  showToast(state.autoPlayNext ? '已開啟連播模式（播畢自動下一件）' : '已關閉連播模式');
+}
+
+function updateAutoPlayBtnUI() {
+  if (!el.playerAutoBtn) return;
+  const on = state.autoPlayNext;
+  el.playerAutoBtn.setAttribute('aria-pressed', String(on));
+  el.playerAutoBtn.classList.toggle('bg-gold/20', on);
+  el.playerAutoBtn.classList.toggle('border-gold', on);
+  el.playerAutoBtn.classList.toggle('text-gold', on);
+  el.playerAutoBtn.classList.toggle('bg-card', !on);
+  el.playerAutoBtn.classList.toggle('border-line', !on);
+  el.playerAutoBtn.classList.toggle('text-muted', !on);
+}
+
+function cycleSpeechRate() {
+  const idx = SPEECH_RATES.indexOf(state.speechRate);
+  const nextRate = SPEECH_RATES[(idx + 1) % SPEECH_RATES.length];
+  state.speechRate = nextRate;
+  el.playerSpeedBtn.textContent = formatRate(nextRate);
+
+  if (state.player.status !== 'idle' && state.player.exhibitionId && state.player.itemId) {
+    speakItem(state.player.exhibitionId, state.player.itemId);
+    showToast(`語速已切換為 ${formatRate(nextRate)}，重新播放本段`);
+  } else {
+    showToast(`語速已設為 ${formatRate(nextRate)}`);
+  }
+}
+
+function navigatePlayback(delta) {
+  const exId = state.player.exhibitionId;
+  const curId = state.player.itemId;
+  if (!exId || !curId) return;
+
+  const target = getAdjacentItem(exId, curId, delta);
+  if (!target) {
+    showToast(delta < 0 ? '已經是本清單第一件作品' : '已經是本清單最後一件作品');
+    return;
+  }
+
+  speakItem(exId, target.id, { scroll: true });
+}
+
+function updateStickyPlayerUI() {
+  const { exhibitionId, itemId, status } = state.player;
+  const isVisible = status !== 'idle' && exhibitionId && itemId;
+
+  updateAutoPlayBtnUI();
+
+  if (!isVisible) {
+    el.stickyPlayer.classList.add('hidden');
+    el.homeView.classList.remove('has-player-padding');
+    el.detailView.classList.remove('has-player-padding');
+    el.toast.classList.remove('bottom-36');
+    el.toast.classList.add('bottom-8');
+    return;
+  }
+
+  const item = findItem(exhibitionId, itemId);
+  if (!item) return;
+
+  el.stickyPlayer.classList.remove('hidden');
+  el.homeView.classList.add('has-player-padding');
+  el.detailView.classList.add('has-player-padding');
+  el.toast.classList.add('bottom-36');
+  el.toast.classList.remove('bottom-8');
+
+  el.playerTitle.textContent = item.title;
+  el.playerArtist.textContent = `${item.id} ・ ${item.artist}`;
+  el.playerSpeedBtn.textContent = formatRate(state.speechRate);
+
+  if (status === 'playing') {
+    el.playerStatus.textContent = '播放中';
+    el.playerEq.classList.remove('eq-paused');
+    el.playerToggleLabel.textContent = '暫停';
+    el.playerToggleIcon.innerHTML =
+      '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
+  } else {
+    el.playerStatus.textContent = '已暫停';
+    el.playerEq.classList.add('eq-paused');
+    el.playerToggleLabel.textContent = '繼續';
+    el.playerToggleIcon.innerHTML = '<path d="M6 4.5v15l13-7.5L6 4.5z"/>';
+  }
+}
+
+// ==================== QUICK JUMP ====================
+
+function populateJumpSelect(exhibitionId) {
+  if (!el.jumpSelect) return;
+  const items = getAllItems(exhibitionId);
+  const optionsHtml = [
+    `<option value="">依編號快速選擇（共 ${items.length} 件）…</option>`,
+    ...items.map((item) => {
+      const label = `#${item.id} ${item.artist} — ${item.title}`;
+      return `<option value="${escapeHtml(item.id)}">${escapeHtml(label)}</option>`;
+    }),
+  ].join('');
+  el.jumpSelect.innerHTML = optionsHtml;
+}
+
+function jumpToArtworkByQuery(rawValue) {
+  if (!state.currentExhibition) return;
+  const exId = state.currentExhibition.id;
+  const raw = String(rawValue || '').trim();
+  if (!raw) {
+    showToast('請輸入作品編號（例如 01 或 15）');
+    return;
+  }
+
+  const allItems = getAllItems(exId);
+  const rawNum = parseInt(raw.replace(/^#/, ''), 10);
+  const target = allItems.find((item) => {
+    const itemIdStr = String(item.id).trim();
+    if (itemIdStr.toLowerCase() === raw.replace(/^#/, '').toLowerCase()) return true;
+    const itemNum = parseInt(itemIdStr, 10);
+    return !Number.isNaN(rawNum) && !Number.isNaN(itemNum) && itemNum === rawNum;
+  });
+
+  if (!target) {
+    showToast(`找不到編號「${raw}」的作品`);
+    return;
+  }
+
+  const filtered = getFilteredArtworks(exId);
+  const isVisible = filtered.some((item) => item.id === target.id);
+  if (!isVisible) {
+    state.detailFilter = 'all';
+    state.searchQuery = '';
+    el.searchInput.value = '';
+    el.searchClearBtn.classList.add('hidden');
+    el.searchClearBtn.classList.remove('flex');
+    renderDetailFilters(exId);
+    renderArtworks();
+    showToast(`已切換為「全部」並跳轉至 #${target.id}`);
+  } else {
+    showToast(`已跳轉至 #${target.id} ${target.title}`);
+  }
+
+  scrollToArtwork(target.id, { flash: true, focusPlay: true });
+}
+
+// ==================== CUSTOM ADD & EXPORT JSON ====================
+
+function getNextSuggestedId(exhibitionId) {
+  const items = getAllItems(exhibitionId);
+  let maxNum = 0;
+  for (const item of items) {
+    const n = parseInt(String(item.id), 10);
+    if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+  }
+  const next = maxNum + 1;
+  return String(next).padStart(2, '0');
+}
+
+function updateExportBtnLabel(exhibitionId) {
+  if (!el.exportJsonLabel) return;
+  const customCount = getCustomItems(exhibitionId).length;
+  el.exportJsonLabel.textContent =
+    customCount > 0 ? `匯出 JSON（含補登 ${customCount}）` : '匯出當前展覽 JSON';
+}
+
+function openAddItemModal() {
+  if (!state.currentExhibition) return;
+  const exId = state.currentExhibition.id;
+
+  el.addItemForm.reset();
+  el.customIdInput.value = getNextSuggestedId(exId);
+  el.customGalleryInput.value = '';
+
+  const galleries = [];
+  for (const item of getAllItems(exId)) {
+    if (item.gallery && !galleries.includes(item.gallery)) {
+      galleries.push(item.gallery);
+    }
+  }
+  el.gallerySuggestions.innerHTML = galleries
+    .map((g) => `<option value="${escapeHtml(g)}"></option>`)
+    .join('');
+
+  el.addItemModal.classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+  requestAnimationFrame(() => el.customArtistInput.focus());
+}
+
+function closeAddItemModal() {
+  el.addItemModal.classList.add('hidden');
+  document.body.classList.remove('overflow-hidden');
+}
+
+function handleAddItemSubmit(e) {
+  e.preventDefault();
+  if (!state.currentExhibition) return;
+  const exId = state.currentExhibition.id;
+
+  const id = el.customIdInput.value.trim();
+  const gallery = el.customGalleryInput.value.trim() || '現場補充';
+  const artist = el.customArtistInput.value.trim();
+  const title = el.customTitleInput.value.trim();
+  const year = el.customYearInput.value.trim() || '未知';
+  const medium = el.customMediumInput.value.trim() || '現場補登';
+  const summary = el.customSummaryInput.value.trim();
+  const audioScript = el.customScriptInput.value.trim() || summary;
+  const highlight = el.customHighlightInput.checked;
+
+  if (!id || !artist || !title || !summary) {
+    showToast('請填寫必填欄位（編號、藝術家、作品名稱、簡介）');
+    return;
+  }
+
+  // Avoid duplicate IDs
+  const existing = getAllItems(exId).some((item) => String(item.id).trim() === id);
+  if (existing) {
+    showToast(`編號 #${id} 已存在，請使用其他編號`);
+    el.customIdInput.focus();
+    return;
+  }
+
+  const newItem = {
+    id,
+    gallery,
+    artist,
+    title,
+    year,
+    medium,
+    highlight,
+    summary,
+    audioScript,
+  };
+
+  const customList = getCustomItems(exId);
+  customList.push(newItem);
+  saveCustomItems(exId, customList);
+
+  closeAddItemModal();
+  renderDetailHeader(state.currentExhibition);
+  renderDetailFilters(exId);
+  populateJumpSelect(exId);
+  updateExportBtnLabel(exId);
+  updateProgressUI();
+
+  // Show all so the newly added item is immediately visible
+  state.detailFilter = 'all';
+  state.searchQuery = '';
+  el.searchInput.value = '';
+  el.searchClearBtn.classList.add('hidden');
+  el.searchClearBtn.classList.remove('flex');
+  renderDetailFilters(exId);
+  renderArtworks();
+  showToast(`已新增 #${newItem.id}「${newItem.title}」至本機`);
+  scrollToArtwork(newItem.id, { flash: true });
+}
+
+function deleteCustomArtwork(exhibitionId, itemId) {
+  const customList = getCustomItems(exhibitionId);
+  const nextList = customList.filter((item) => item.id !== itemId);
+  if (nextList.length === customList.length) return;
+
+  if (state.player.exhibitionId === exhibitionId && state.player.itemId === itemId) {
+    stopSpeech();
+  }
+
+  saveCustomItems(exhibitionId, nextList);
+  setVisited(exhibitionId, itemId, false);
+  renderDetailHeader(state.currentExhibition);
+  renderDetailFilters(exhibitionId);
+  populateJumpSelect(exhibitionId);
+  updateExportBtnLabel(exhibitionId);
+  updateProgressUI();
+  renderArtworks();
+  showToast(`已刪除補登作品 #${itemId}`);
+}
+
+function exportCurrentExhibitionJson() {
+  if (!state.currentExhibition) return;
+  const exId = state.currentExhibition.id;
+  const items = getAllItems(exId);
+  const jsonText = JSON.stringify(items, null, 2);
+  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${exId}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  showToast(`已匯出 ${exId}.json（共 ${items.length} 件）`);
+}
+
+// ==================== DATA LOADING ====================
+
+async function fetchExhibitionItems(exhibition) {
+  if (state.itemsCache.has(exhibition.id)) {
+    return state.itemsCache.get(exhibition.id);
+  }
+  const res = await fetch(exhibition.dataFile);
+  if (!res.ok) {
+    throw new Error(`無法載入 ${exhibition.dataFile} (${res.status})`);
+  }
+  const data = await res.json();
+  state.itemsCache.set(exhibition.id, Array.isArray(data) ? data : []);
+  return state.itemsCache.get(exhibition.id);
+}
+
+async function loadInitialData() {
+  try {
+    const res = await fetch('./data/exhibitions.json');
+    if (!res.ok) {
+      throw new Error(`無法載入展覽目錄 (${res.status})`);
+    }
+    const list = await res.json();
+    // Sort newest to oldest by date
+    state.exhibitions = (Array.isArray(list) ? list : []).sort((a, b) =>
+      String(b.date || '').localeCompare(String(a.date || ''))
+    );
+
+    // Prefetch all exhibition dataFiles so home progress bars are accurate immediately
+    await Promise.allSettled(
+      state.exhibitions.map((ex) => fetchExhibitionItems(ex))
+    );
+
+    handleRoute();
+  } catch (err) {
+    el.exhibitionList.innerHTML = `
+      <div class="rounded-2xl bg-card border border-line p-6 text-center">
+        <p class="text-sm text-ink font-medium mb-1">資料載入失敗</p>
+        <p class="text-xs text-muted">${escapeHtml(err.message)}</p>
+      </div>
+    `;
+    el.totalStats.textContent = '載入錯誤';
+  }
+}
+
+// ==================== FILTERING ====================
+
+function getFilteredExhibitions() {
+  if (state.homeFilter === 'all') return state.exhibitions;
+  return state.exhibitions.filter((ex) => ex.status === state.homeFilter);
+}
+
+function getFilteredArtworks(exhibitionId) {
+  const items = getAllItems(exhibitionId);
+  const query = state.searchQuery.trim().toLowerCase();
+
+  return items.filter((item) => {
+    if (state.detailFilter === 'highlight' && !item.highlight) return false;
+    if (state.detailFilter === 'unvisited' && isVisited(exhibitionId, item.id)) return false;
+    if (
+      state.detailFilter !== 'all' &&
+      state.detailFilter !== 'highlight' &&
+      state.detailFilter !== 'unvisited' &&
+      item.gallery !== state.detailFilter
+    ) {
+      return false;
+    }
+
+    if (query) {
+      const hay = `${item.id} ${item.title} ${item.artist} ${item.gallery}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+
+    return true;
+  });
+}
+
+// ==================== RENDERING ====================
+
+function updateProgressUI() {
+  // Total stats on home header
+  let totalVisited = 0;
+  let totalItems = 0;
+  for (const ex of state.exhibitions) {
+    const p = getProgress(ex.id);
+    totalVisited += p.visitedCount;
+    totalItems += p.totalCount;
+  }
+  el.totalStats.textContent = `總進度 ${totalVisited} / ${totalItems}`;
+
+  if (state.currentView === 'home') {
+    renderHome();
+  } else if (state.currentExhibition) {
+    const p = getProgress(state.currentExhibition.id);
+    el.detailProgressLabel.textContent = `已聽 ${p.visitedCount} / ${p.totalCount} 件`;
+    el.detailProgressBar.style.width = `${p.percent}%`;
+    el.detailProgressBarWrap.setAttribute('aria-valuenow', String(p.percent));
+  }
+}
+
+function renderHomeFilterTabs() {
+  el.homeFilterBtns.forEach((btn) => {
+    const isActive = btn.dataset.homeFilter === state.homeFilter;
+    btn.classList.toggle('bg-gold', isActive);
+    btn.classList.toggle('text-canvas', isActive);
+    btn.classList.toggle('border-gold', isActive);
+    btn.classList.toggle('bg-card', !isActive);
+    btn.classList.toggle('text-muted', !isActive);
+    btn.classList.toggle('border-line', !isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+}
+
+function renderHome() {
+  renderHomeFilterTabs();
+
+  const list = getFilteredExhibitions();
+  if (list.length === 0) {
+    el.exhibitionList.innerHTML = `
+      <div class="rounded-2xl bg-card border border-line p-8 text-center text-sm text-muted">
+        目前沒有符合篩選條件的展覽紀錄。
+      </div>
+    `;
+    return;
+  }
+
+  const cardsHtml = list
+    .map((ex, index) => {
+      const progress = getProgress(ex.id);
+      const customCount = getCustomItems(ex.id).length;
+      const isUpcoming = ex.status === 'upcoming';
+      const statusText = isUpcoming ? '即將前往' : '已參觀回顧';
+      const statusBadgeClass = isUpcoming
+        ? 'bg-gold/15 text-gold border-gold/40'
+        : 'bg-line/70 text-muted border-line';
+      const dotClass = isUpcoming
+        ? 'bg-gold ring-4 ring-gold/20'
+        : 'bg-muted/70 ring-4 ring-canvas';
+      const isLast = index === list.length - 1;
+
+      const tagsHtml = (ex.tags || [])
+        .map(
+          (tag) =>
+            `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] bg-canvas border border-line text-muted">${escapeHtml(tag)}</span>`
+        )
+        .join('');
+
+      return `
+        <article class="relative pl-7 ${isLast ? '' : 'pb-6'}">
+          ${
+            isLast
+              ? ''
+              : '<span class="absolute left-[7px] top-5 bottom-0 w-px bg-line" aria-hidden="true"></span>'
+          }
+          <span class="absolute left-0 top-2.5 w-[15px] h-[15px] rounded-full ${dotClass}" aria-hidden="true"></span>
+
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <time datetime="${escapeHtml(ex.date)}" class="text-sm font-semibold tracking-wide ${isUpcoming ? 'text-gold' : 'text-ink/85'} tabular-nums">
+              ${escapeHtml(formatDate(ex.date))}
+            </time>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass}">
+              ${statusText}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            data-open-exhibition="${escapeHtml(ex.id)}"
+            class="w-full text-left rounded-2xl bg-card border border-line hover:border-gold/50 active:scale-[0.99] p-4 transition-all focus:outline-none focus:ring-2 focus:ring-gold/50"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[17px] font-bold text-ink leading-snug">
+                ${escapeHtml(ex.title)}
+              </h2>
+              <svg class="w-5 h-5 text-muted shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </div>
+
+            <div class="mt-2 flex items-center gap-1.5 text-xs text-muted">
+              <svg class="w-3.5 h-3.5 shrink-0 text-gold/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>${escapeHtml(ex.city)}・${escapeHtml(ex.venue)}</span>
+            </div>
+
+            ${tagsHtml ? `<div class="mt-3 flex flex-wrap gap-1.5">${tagsHtml}</div>` : ''}
+
+            ${
+              ex.note
+                ? `<p class="mt-3 text-xs text-muted leading-relaxed">${escapeHtml(ex.note)}</p>`
+                : ''
+            }
+
+            <div class="mt-4 pt-3 border-t border-line/80">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="text-muted">導覽進度${customCount > 0 ? `（含補登 ${customCount}）` : ''}</span>
+                <span class="font-medium text-ink tabular-nums">已聽 ${progress.visitedCount} / ${progress.totalCount} 件</span>
+              </div>
+              <div class="h-1.5 w-full bg-canvas rounded-full overflow-hidden">
+                <div class="h-full bg-gold rounded-full transition-all duration-300" style="width: ${progress.percent}%"></div>
+              </div>
+            </div>
+          </button>
+        </article>
+      `;
+    })
+    .join('');
+
+  el.exhibitionList.innerHTML = cardsHtml;
+}
+
+function renderDetailHeader(ex) {
+  const p = getProgress(ex.id);
+  const statusText = ex.status === 'upcoming' ? '即將前往' : '已參觀回顧';
+  el.detailTitle.textContent = ex.title;
+  el.detailMeta.innerHTML = `
+    <span class="tabular-nums text-gold">${escapeHtml(formatDate(ex.date))}</span>
+    <span>${escapeHtml(statusText)}</span>
+    <span>${escapeHtml(ex.city)}・${escapeHtml(ex.venue)}</span>
+  `;
+  el.detailProgressLabel.textContent = `已聽 ${p.visitedCount} / ${p.totalCount} 件`;
+  el.detailProgressBar.style.width = `${p.percent}%`;
+  el.detailProgressBarWrap.setAttribute('aria-valuenow', String(p.percent));
+}
+
+function renderDetailFilters(exhibitionId) {
+  const items = getAllItems(exhibitionId);
+  const galleries = [];
+  for (const item of items) {
+    if (item.gallery && !galleries.includes(item.gallery)) {
+      galleries.push(item.gallery);
+    }
+  }
+
+  const options = [
+    { id: 'all', label: '全部' },
+    { id: 'highlight', label: '焦點大師' },
+    { id: 'unvisited', label: '未閱覽' },
+    ...galleries.map((g) => ({ id: g, label: g })),
+  ];
+
+  el.detailFilters.innerHTML = options
+    .map((opt) => {
+      const isActive = state.detailFilter === opt.id;
+      const cls = isActive
+        ? 'bg-gold text-canvas border-gold'
+        : 'bg-card text-muted border-line hover:text-ink';
+      return `
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${isActive}"
+          data-detail-filter="${escapeHtml(opt.id)}"
+          class="shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-medium border transition-colors ${cls}"
+        >
+          ${escapeHtml(opt.label)}
+        </button>
+      `;
+    })
+    .join('');
+}
+
+function renderArtworks() {
+  const ex = state.currentExhibition;
+  if (!ex) return;
+
+  const list = getFilteredArtworks(ex.id);
+  if (list.length === 0) {
+    el.artworkList.innerHTML = `
+      <div class="rounded-2xl bg-card border border-line p-8 text-center">
+        <p class="text-sm text-ink font-medium mb-1">找不到符合條件的作品</p>
+        <p class="text-xs text-muted">試試清除搜尋關鍵字或切換其他展間篩選。</p>
+      </div>
+    `;
+    return;
+  }
+
+  const html = list
+    .map((item) => {
+      const visited = isVisited(ex.id, item.id);
+      const custom = isCustomItem(ex.id, item.id);
+      const isCurrent =
+        state.player.exhibitionId === ex.id &&
+        state.player.itemId === item.id &&
+        state.player.status !== 'idle';
+      const isPlaying = isCurrent && state.player.status === 'playing';
+      const scriptKey = `${ex.id}_${item.id}`;
+      const isExpanded = state.expandedScripts.has(scriptKey);
+
+      const cardBorder = isCurrent ? 'artwork-playing-glow' : 'border-line';
+
+      const playBtnClass = isPlaying
+        ? 'bg-gold text-canvas border-gold'
+        : isCurrent
+        ? 'bg-gold/20 text-gold border-gold'
+        : 'bg-gold text-canvas border-gold hover:brightness-105';
+
+      const playBtnLabel = isPlaying ? '暫停導覽' : isCurrent ? '繼續播放' : '播放導覽';
+      const playIcon = isPlaying
+        ? '<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
+        : '<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.5v15l13-7.5L6 4.5z"/></svg>';
+
+      return `
+        <article
+          data-item-card="${escapeHtml(item.id)}"
+          class="rounded-2xl bg-card border ${cardBorder} p-4 transition-all"
+        >
+          <!-- Top metadata row -->
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-canvas border border-line text-xs font-mono font-semibold text-gold tabular-nums">
+                #${escapeHtml(item.id)}
+              </span>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-canvas border border-line text-[11px] text-muted">
+                ${escapeHtml(item.gallery)}
+              </span>
+              ${
+                item.highlight
+                  ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold/15 border border-gold/40 text-[11px] font-medium text-gold">★ 焦點大師</span>'
+                  : ''
+              }
+              ${
+                custom
+                  ? '<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-line/80 border border-gold/30 text-[11px] text-ink/90">現場補登</span>'
+                  : ''
+              }
+            </div>
+
+            <div class="shrink-0 flex items-center gap-1">
+              ${
+                custom
+                  ? `<button type="button" data-delete-custom="${escapeHtml(item.id)}" class="min-h-[36px] px-2 rounded-lg text-[11px] text-muted hover:text-red-400 hover:bg-line/40 transition-colors">刪除</button>`
+                  : ''
+              }
+              <!-- Visited toggle checkbox -->
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2 -mr-1 rounded-lg cursor-pointer select-none hover:bg-line/40 transition-colors">
+                <input
+                  type="checkbox"
+                  data-toggle-visited="${escapeHtml(item.id)}"
+                  ${visited ? 'checked' : ''}
+                  class="w-4 h-4 rounded accent-[#D4AF37] cursor-pointer"
+                />
+                <span class="text-xs ${visited ? 'text-gold font-medium' : 'text-muted'}">已閱覽</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Artist & title -->
+          <p class="text-xs font-medium text-gold/90 tracking-wide">${escapeHtml(item.artist)}</p>
+          <h3 class="mt-0.5 text-lg font-bold text-ink leading-snug">${escapeHtml(item.title)}</h3>
+          <p class="mt-1 text-xs text-muted">${escapeHtml(item.year)} ・ ${escapeHtml(item.medium)}</p>
+
+          <!-- One-line summary -->
+          <p class="mt-3 text-sm text-ink/90 leading-relaxed">${escapeHtml(item.summary)}</p>
+
+          <!-- Primary Play button & Script toggle -->
+          <div class="mt-4 flex flex-col gap-2.5">
+            <button
+              type="button"
+              data-play-item="${escapeHtml(item.id)}"
+              class="w-full min-h-[48px] rounded-xl border font-semibold text-sm inline-flex items-center justify-center gap-2 active:scale-[0.99] transition ${playBtnClass}"
+            >
+              ${playIcon}
+              <span>${playBtnLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              data-toggle-script="${escapeHtml(item.id)}"
+              aria-expanded="${isExpanded}"
+              class="w-full min-h-[42px] px-3 rounded-xl bg-canvas border border-line text-xs font-medium text-muted hover:text-ink hover:border-line/90 inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>${isExpanded ? '收合語音文字稿' : '展開語音文字稿'}</span>
+              <svg class="w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+
+            <div class="script-panel ${isExpanded ? 'is-open' : ''}">
+              <div class="script-panel-inner">
+                <div class="mt-1 p-3.5 rounded-xl bg-canvas/90 border border-line text-sm text-ink/90 leading-7">
+                  ${escapeHtml(item.audioScript || '（暫無語音稿）')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  el.artworkList.innerHTML = html;
+}
+
+// ==================== NAVIGATION / ROUTING ====================
+
+function showHome() {
+  state.currentView = 'home';
+  state.currentExhibition = null;
+  closeAddItemModal();
+  el.detailView.classList.add('hidden');
+  el.homeView.classList.remove('hidden');
+  updateProgressUI();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+async function openExhibition(exhibitionId) {
+  const ex = findExhibition(exhibitionId);
+  if (!ex) {
+    showHome();
+    return;
+  }
+
+  state.currentView = 'detail';
+  state.currentExhibition = ex;
+  state.detailFilter = 'all';
+  state.searchQuery = '';
+  el.searchInput.value = '';
+  el.searchClearBtn.classList.add('hidden');
+  el.searchClearBtn.classList.remove('flex');
+  el.jumpInput.value = '';
+
+  el.homeView.classList.add('hidden');
+  el.detailView.classList.remove('hidden');
+  renderDetailHeader(ex);
+  el.artworkList.innerHTML = '<div class="text-sm text-muted py-10 text-center">載入作品清單中…</div>';
+
+  try {
+    await fetchExhibitionItems(ex);
+    renderDetailHeader(ex);
+    renderDetailFilters(ex.id);
+    populateJumpSelect(ex.id);
+    updateExportBtnLabel(ex.id);
+    renderArtworks();
+  } catch (err) {
+    el.artworkList.innerHTML = `
+      <div class="rounded-2xl bg-card border border-line p-6 text-center">
+        <p class="text-sm text-ink font-medium mb-1">無法載入作品清單</p>
+        <p class="text-xs text-muted">${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
+
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function handleRoute() {
+  const hash = window.location.hash || '';
+  const match = hash.match(/^#exhibition\/(.+)$/);
+  if (match) {
+    const id = decodeURIComponent(match[1]);
+    if (findExhibition(id)) {
+      openExhibition(id);
+      return;
+    }
+  }
+  showHome();
+}
+
+// ==================== EVENT LISTENERS ====================
+
+function bindEvents() {
+  // Home status filter tabs
+  el.homeFilterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.homeFilter = btn.dataset.homeFilter;
+      renderHome();
+    });
+  });
+
+  // Open exhibition card
+  el.exhibitionList.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-open-exhibition]');
+    if (!trigger) return;
+    const id = trigger.dataset.openExhibition;
+    window.location.hash = `#exhibition/${encodeURIComponent(id)}`;
+  });
+
+  // Back button
+  el.backBtn.addEventListener('click', () => {
+    if (window.location.hash) {
+      window.location.hash = '';
+    } else {
+      showHome();
+    }
+  });
+
+  // Search input
+  el.searchInput.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    const hasText = state.searchQuery.length > 0;
+    el.searchClearBtn.classList.toggle('hidden', !hasText);
+    el.searchClearBtn.classList.toggle('flex', hasText);
+    renderArtworks();
+  });
+
+  el.searchClearBtn.addEventListener('click', () => {
+    state.searchQuery = '';
+    el.searchInput.value = '';
+    el.searchClearBtn.classList.add('hidden');
+    el.searchClearBtn.classList.remove('flex');
+    renderArtworks();
+    el.searchInput.focus();
+  });
+
+  // Quick jump controls
+  el.jumpBtn.addEventListener('click', () => {
+    jumpToArtworkByQuery(el.jumpInput.value);
+  });
+
+  el.jumpInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      jumpToArtworkByQuery(el.jumpInput.value);
+    }
+  });
+
+  el.jumpSelect.addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (!val) return;
+    el.jumpInput.value = val;
+    jumpToArtworkByQuery(val);
+    e.target.value = '';
+  });
+
+  // Add custom artwork modal & export JSON
+  el.addItemBtn.addEventListener('click', openAddItemModal);
+  el.addItemCloseBtn.addEventListener('click', closeAddItemModal);
+  el.addItemCancelBtn.addEventListener('click', closeAddItemModal);
+  el.addItemModal.addEventListener('click', (e) => {
+    if (e.target === el.addItemModal) closeAddItemModal();
+  });
+  el.addItemForm.addEventListener('submit', handleAddItemSubmit);
+  el.exportJsonBtn.addEventListener('click', exportCurrentExhibitionJson);
+
+  // Close modal with Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !el.addItemModal.classList.contains('hidden')) {
+      closeAddItemModal();
+    }
+  });
+
+  // Detail filter pills
+  el.detailFilters.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-detail-filter]');
+    if (!btn || !state.currentExhibition) return;
+    state.detailFilter = btn.dataset.detailFilter;
+    renderDetailFilters(state.currentExhibition.id);
+    renderArtworks();
+  });
+
+  // Artwork list delegated interactions
+  el.artworkList.addEventListener('click', (e) => {
+    if (!state.currentExhibition) return;
+    const exId = state.currentExhibition.id;
+
+    const deleteBtn = e.target.closest('[data-delete-custom]');
+    if (deleteBtn) {
+      deleteCustomArtwork(exId, deleteBtn.dataset.deleteCustom);
+      return;
+    }
+
+    const playBtn = e.target.closest('[data-play-item]');
+    if (playBtn) {
+      togglePlayForItem(exId, playBtn.dataset.playItem);
+      return;
+    }
+
+    const scriptBtn = e.target.closest('[data-toggle-script]');
+    if (scriptBtn) {
+      const itemId = scriptBtn.dataset.toggleScript;
+      const key = `${exId}_${itemId}`;
+      if (state.expandedScripts.has(key)) {
+        state.expandedScripts.delete(key);
+      } else {
+        state.expandedScripts.add(key);
+      }
+      renderArtworks();
+    }
+  });
+
+  el.artworkList.addEventListener('change', (e) => {
+    if (!state.currentExhibition) return;
+    const checkbox = e.target.closest('[data-toggle-visited]');
+    if (!checkbox) return;
+
+    const exId = state.currentExhibition.id;
+    const itemId = checkbox.dataset.toggleVisited;
+    setVisited(exId, itemId, checkbox.checked);
+    updateProgressUI();
+
+    if (state.detailFilter === 'unvisited' && checkbox.checked) {
+      renderArtworks();
+    } else {
+      const labelSpan = checkbox.parentElement?.querySelector('span');
+      if (labelSpan) {
+        labelSpan.classList.toggle('text-gold', checkbox.checked);
+        labelSpan.classList.toggle('font-medium', checkbox.checked);
+        labelSpan.classList.toggle('text-muted', !checkbox.checked);
+      }
+    }
+  });
+
+  // Sticky player controls
+  el.playerAutoBtn.addEventListener('click', toggleAutoPlayNext);
+  el.playerPrevBtn.addEventListener('click', () => navigatePlayback(-1));
+  el.playerToggleBtn.addEventListener('click', () => {
+    if (state.player.exhibitionId && state.player.itemId) {
+      togglePlayForItem(state.player.exhibitionId, state.player.itemId);
+    }
+  });
+  el.playerNextBtn.addEventListener('click', () => navigatePlayback(1));
+  el.playerStopBtn.addEventListener('click', stopSpeech);
+  el.playerSpeedBtn.addEventListener('click', cycleSpeechRate);
+
+  // Hash navigation
+  window.addEventListener('hashchange', handleRoute);
+}
+
+// ==================== INIT ====================
+
+initSpeechVoices();
+updateAutoPlayBtnUI();
+bindEvents();
+loadInitialData();

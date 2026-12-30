@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>個人展覽足跡與語音導覽圖鑑</title>
+  <meta name="description" content="暗色系逛展友善的純前端個人展覽紀錄與 Web Speech API 語音導覽圖鑑。" />
+  <meta name="theme-color" content="#121212" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="展覽導覽" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#121212',
+            card: '#1E1E1E',
+            line: '#2A2A2A',
+            ink: '#E5E5E5',
+            muted: '#A3A3A3',
+            gold: '#D4AF37',
+          },
+          fontFamily: {
+            sans: [
+              '-apple-system',
+              'BlinkMacSystemFont',
+              '"Noto Sans TC"',
+              '"PingFang TC"',
+              '"Microsoft JhengHei"',
+              'system-ui',
+              'sans-serif',
+            ],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    html,
+    body {
+      background-color: #121212;
+      color: #E5E5E5;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .safe-bottom {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+
+    .has-player-padding {
+      padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121212;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2A2A2A;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3F3F3F;
+    }
+
+    @keyframes pulseBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .eq-bar {
+      transform-origin: bottom;
+      animation: pulseBar 0.9s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) {
+      animation-delay: 0.18s;
+    }
+    .eq-bar:nth-child(3) {
+      animation-delay: 0.36s;
+    }
+    .eq-paused .eq-bar {
+      animation: none;
+      transform: scaleY(0.4);
+    }
+
+    /* Smooth expand for script panel */
+    .script-panel {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.25s ease-out;
+    }
+    .script-panel.is-open {
+      grid-template-rows: 1fr;
+    }
+    .script-panel-inner {
+      overflow: hidden;
+    }
+
+    input[type="search"]::-webkit-search-decoration,
+    input[type="search"]::-webkit-search-cancel-button,
+    input[type="search"]::-webkit-search-results-button,
+    input[type="search"]::-webkit-search-results-decoration {
+      display: none;
+    }
+
+    .artwork-playing-glow {
+      border-color: #D4AF37 !important;
+      box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.55), 0 0 22px rgba(212, 175, 55, 0.22);
+    }
+
+    @keyframes jumpFlash {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(212, 175, 55, 0);
+      }
+      25%, 65% {
+        border-color: #D4AF37;
+        box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.65), 0 0 26px rgba(212, 175, 55, 0.35);
+      }
+    }
+    .artwork-jump-flash {
+      animation: jumpFlash 1.8s ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-canvas text-ink font-sans antialiased min-h-screen selection:bg-gold/30 selection:text-ink">
+  <div id="app" class="mx-auto max-w-xl min-h-screen flex flex-col">
+    <!-- ==================== HOME VIEW ==================== -->
+    <section id="home-view" class="flex-1 px-4 pt-6 pb-12">
+      <header class="mb-6">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <div class="inline-flex items-center gap-2 text-xs tracking-widest uppercase text-gold/90 font-medium">
+            <span class="w-1.5 h-1.5 rounded-full bg-gold"></span>
+            Exhibition Log &amp; Audio Guide
+          </div>
+          <span id="total-stats" class="text-xs text-muted bg-card border border-line rounded-full px-3 py-1 tabular-nums">
+            載入中…
+          </span>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight text-ink leading-snug">
+          個人展覽足跡與<br class="sm:hidden" />語音導覽圖鑑
+        </h1>
+        <p class="mt-1.5 text-sm text-muted">
+          低亮度暗色模式，專為昏暗展間單手閱覽與耳機語音導覽設計。
+        </p>
+      </header>
+
+      <!-- Status filter tabs -->
+      <nav aria-label="展覽狀態篩選" class="flex gap-2 mb-6 overflow-x-auto no-scrollbar pb-1">
+        <button
+          type="button"
+          data-home-filter="all"
+          class="home-filter-btn shrink-0 min-h-[40px] px-4 rounded-full text-sm font-medium border transition-colors"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          data-home-filter="upcoming"
+          class="home-filter-btn shrink-0 min-h-[40px] px-4 rounded-full text-sm font-medium border transition-colors"
+        >
+          即將前往
+        </button>
+        <button
+          type="button"
+          data-home-filter="visited"
+          class="home-filter-btn shrink-0 min-h-[40px] px-4 rounded-full text-sm font-medium border transition-colors"
+        >
+          已參觀
+        </button>
+      </nav>
+
+      <!-- Timeline exhibition list -->
+      <main id="exhibition-list" class="relative" aria-live="polite">
+        <div class="text-sm text-muted py-10 text-center">正在載入展覽目錄…</div>
+      </main>
+
+      <footer class="mt-10 pt-5 border-t border-line/70 text-center text-xs text-muted/80 leading-relaxed">
+        純前端離線友善架構 ・ 進度儲存於本機瀏覽器<br />
+        建議配戴耳機使用語音導覽，避免影響其他觀展者
+      </footer>
+    </section>
+
+    <!-- ==================== DETAIL VIEW ==================== -->
+    <section id="detail-view" class="hidden flex-1 pb-12">
+      <!-- Sticky top header -->
+      <div class="sticky top-0 z-20 bg-canvas/95 backdrop-blur-md border-b border-line px-4 pt-3 pb-3">
+        <div class="flex items-center justify-between gap-2">
+          <button
+            id="back-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 min-h-[44px] -ml-2 px-3 rounded-xl text-sm font-medium text-gold hover:bg-card active:bg-line/70 transition-colors"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+            返回展覽清單
+          </button>
+          <span id="detail-progress-label" class="text-xs text-muted tabular-nums">
+            已聽 0 / 0 件
+          </span>
+        </div>
+
+        <div class="mt-1">
+          <h2 id="detail-title" class="text-lg font-bold text-ink leading-snug"></h2>
+          <div id="detail-meta" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"></div>
+        </div>
+
+        <!-- Live exhibition progress bar -->
+        <div class="mt-2.5 h-1.5 w-full bg-line rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="detail-progress-bar-wrap">
+          <div id="detail-progress-bar" class="h-full bg-gold rounded-full transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Search, quick-jump, actions & gallery filter controls -->
+      <div class="px-4 pt-4 pb-2 space-y-3">
+        <div class="relative">
+          <label for="search-input" class="sr-only">搜尋作品名稱、藝術家或編號</label>
+          <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            inputmode="search"
+            autocomplete="off"
+            placeholder="搜尋作品名稱、藝術家或編號（例：畢卡索、02）"
+            class="w-full min-h-[46px] pl-10 pr-11 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80 transition-colors"
+          />
+          <button
+            id="search-clear-btn"
+            type="button"
+            aria-label="清除搜尋"
+            class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg items-center justify-center text-muted hover:text-ink hover:bg-line/60 transition-colors"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Quick Jump Row (66+ artwork friendly) -->
+        <div class="grid grid-cols-12 gap-2 items-center">
+          <div class="col-span-5 flex items-center gap-1.5">
+            <label for="jump-input" class="sr-only">輸入作品編號快速跳轉</label>
+            <input
+              id="jump-input"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="跳號（如 15）"
+              class="w-full min-w-0 min-h-[42px] px-3 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 tabular-nums focus:outline-none focus:border-gold/80 transition-colors"
+            />
+            <button
+              id="jump-btn"
+              type="button"
+              class="shrink-0 min-h-[42px] px-3 rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:bg-gold/20 transition-colors"
+            >
+              跳轉
+            </button>
+          </div>
+          <div class="col-span-7">
+            <label for="jump-select" class="sr-only">依編號快速選擇作品</label>
+            <select
+              id="jump-select"
+              aria-label="依編號快速選擇作品"
+              class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors truncate"
+            >
+              <option value="">依編號快速選擇…</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Add custom artwork & export JSON toolbar -->
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="add-item-btn"
+            type="button"
+            class="min-h-[42px] px-3 rounded-xl bg-gold/10 border border-gold/40 text-xs font-semibold text-gold hover:bg-gold/20 active:scale-[0.99] inline-flex items-center justify-center gap-1.5 transition"
+          >
+            <span class="text-base leading-none">＋</span>
+            <span>補充展品</span>
+          </button>
+          <button
+            id="export-json-btn"
+            type="button"
+            class="min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-gold/50 active:bg-line inline-flex items-center justify-center gap-1.5 transition"
+          >
+            <svg class="w-3.5 h-3.5 shrink-0 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span id="export-json-label" class="truncate">匯出當前展覽 JSON</span>
+          </button>
+        </div>
+
+        <div id="detail-filters" class="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="展間與分類篩選"></div>
+      </div>
+
+      <!-- Artwork cards -->
+      <main id="artwork-list" class="px-4 pt-2 space-y-4" aria-live="polite"></main>
+    </section>
+  </div>
+
+  <!-- ==================== ADD CUSTOM ARTWORK MODAL ==================== -->
+  <div
+    id="add-item-modal"
+    class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="add-item-modal-title"
+  >
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
+      <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
+        <div>
+          <h3 id="add-item-modal-title" class="text-base font-bold text-ink">＋ 補充展品（現場補登）</h3>
+          <p class="text-xs text-muted mt-0.5">儲存在本機瀏覽器，逛展後可一鍵匯出完整 JSON</p>
+        </div>
+        <button
+          id="add-item-close-btn"
+          type="button"
+          aria-label="關閉視窗"
+          class="w-10 h-10 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-line/60 transition-colors"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="add-item-form" class="space-y-3.5">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="col-span-1">
+            <label for="custom-id" class="block text-xs text-muted mb-1">編號 <span class="text-gold">*</span></label>
+            <input
+              id="custom-id"
+              name="id"
+              type="text"
+              required
+              placeholder="07"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink tabular-nums focus:outline-none focus:border-gold/80"
+            />
+          </div>
+          <div class="col-span-2">
+            <label for="custom-gallery" class="block text-xs text-muted mb-1">展間</label>
+            <input
+              id="custom-gallery"
+              name="gallery"
+              type="text"
+              list="gallery-suggestions"
+              placeholder="現場補充"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80"
+            />
+            <datalist id="gallery-suggestions"></datalist>
+          </div>
+        </div>
+
+        <div>
+          <label for="custom-artist" class="block text-xs text-muted mb-1">藝術家 <span class="text-gold">*</span></label>
+          <input
+            id="custom-artist"
+            name="artist"
+            type="text"
+            required
+            placeholder="例：草間彌生 (Yayoi Kusama)"
+            class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80"
+          />
+        </div>
+
+        <div>
+          <label for="custom-title" class="block text-xs text-muted mb-1">作品名稱 <span class="text-gold">*</span></label>
+          <input
+            id="custom-title"
+            name="title"
+            type="text"
+            required
+            placeholder="例：南瓜"
+            class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="custom-year" class="block text-xs text-muted mb-1">創作年份</label>
+            <input
+              id="custom-year"
+              name="year"
+              type="text"
+              placeholder="例：當代"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80"
+            />
+          </div>
+          <div>
+            <label for="custom-medium" class="block text-xs text-muted mb-1">媒材</label>
+            <input
+              id="custom-medium"
+              name="medium"
+              type="text"
+              placeholder="例：油彩 畫布"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="custom-summary" class="block text-xs text-muted mb-1">一句話簡介 <span class="text-gold">*</span></label>
+          <textarea
+            id="custom-summary"
+            name="summary"
+            rows="2"
+            required
+            placeholder="簡短記錄作品特色或第一眼印象"
+            class="w-full p-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80 resize-none"
+          ></textarea>
+        </div>
+
+        <div>
+          <label for="custom-script" class="block text-xs text-muted mb-1">語音導覽稿（選填，留空將使用簡介朗讀）</label>
+          <textarea
+            id="custom-script"
+            name="audioScript"
+            rows="3"
+            placeholder="可貼上或輸入完整口語導覽稿"
+            class="w-full p-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80 resize-y"
+          ></textarea>
+        </div>
+
+        <label class="inline-flex items-center gap-2 min-h-[36px] cursor-pointer select-none">
+          <input
+            id="custom-highlight"
+            name="highlight"
+            type="checkbox"
+            class="w-4 h-4 rounded accent-[#D4AF37] cursor-pointer"
+          />
+          <span class="text-xs text-ink">標記為「★ 焦點大師」</span>
+        </label>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-2">
+          <button
+            id="add-item-cancel-btn"
+            type="button"
+            class="min-h-[46px] rounded-xl bg-canvas border border-line text-sm font-medium text-muted hover:text-ink transition-colors"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            class="min-h-[46px] rounded-xl bg-gold text-canvas text-sm font-semibold active:brightness-90 transition"
+          >
+            儲存至本機
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-24 z-50 px-4 py-2 rounded-full bg-card/95 border border-gold/40 text-ink text-xs font-medium shadow-lg backdrop-blur-md opacity-0 translate-y-2 transition-all duration-200 max-w-[90vw] text-center"
+  ></div>
+
+  <!-- ==================== STICKY MINI PLAYER ==================== -->
+  <aside
+    id="sticky-player"
+    aria-label="語音導覽播放器"
+    class="hidden fixed bottom-0 inset-x-0 z-40 bg-[#181818]/95 backdrop-blur-lg border-t border-gold/30 shadow-[0_-8px_30px_rgba(0,0,0,0.65)] safe-bottom"
+  >
+    <div class="mx-auto max-w-xl px-4 pt-3">
+      <!-- Track info row -->
+      <div class="flex items-center gap-2.5 mb-2.5">
+        <div id="player-eq" class="shrink-0 w-7 h-7 rounded-lg bg-gold/15 border border-gold/30 flex items-end justify-center gap-[3px] pb-1.5" aria-hidden="true">
+          <span class="eq-bar w-[3px] h-3.5 rounded-full bg-gold"></span>
+          <span class="eq-bar w-[3px] h-3.5 rounded-full bg-gold"></span>
+          <span class="eq-bar w-[3px] h-3.5 rounded-full bg-gold"></span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span id="player-status" class="text-[11px] font-medium text-gold shrink-0">播放中</span>
+            <p id="player-title" class="text-sm font-semibold text-ink truncate"></p>
+          </div>
+          <p id="player-artist" class="text-xs text-muted truncate"></p>
+        </div>
+        <button
+          id="player-auto-btn"
+          type="button"
+          aria-pressed="false"
+          class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-card border border-line text-xs font-semibold text-muted hover:border-gold/60 active:bg-line transition-colors inline-flex items-center gap-1"
+          aria-label="切換連續播放模式"
+        >
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 1l4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="M7 23l-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+          <span>Auto</span>
+        </button>
+        <button
+          id="player-speed-btn"
+          type="button"
+          class="shrink-0 min-h-[40px] min-w-[52px] px-2.5 rounded-xl bg-card border border-line text-xs font-semibold text-gold tabular-nums hover:border-gold/60 active:bg-line transition-colors"
+          aria-label="切換語速"
+        >
+          1.0x
+        </button>
+      </div>
+
+      <!-- Control buttons row (4 columns) -->
+      <div class="grid grid-cols-4 gap-1.5">
+        <button
+          id="player-prev-btn"
+          type="button"
+          class="min-h-[44px] rounded-xl bg-card border border-line text-ink font-medium text-xs inline-flex items-center justify-center gap-1 hover:border-gold/50 active:bg-line transition"
+        >
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M19 5.5v13L9 12l10-6.5zM7.5 5.5H5v13h2.5v-13z" />
+          </svg>
+          <span>上一件</span>
+        </button>
+
+        <button
+          id="player-toggle-btn"
+          type="button"
+          class="min-h-[44px] rounded-xl bg-gold text-canvas font-semibold text-xs inline-flex items-center justify-center gap-1 active:brightness-90 transition"
+        >
+          <svg id="player-toggle-icon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1" />
+            <rect x="14" y="4" width="4" height="16" rx="1" />
+          </svg>
+          <span id="player-toggle-label">暫停</span>
+        </button>
+
+        <button
+          id="player-next-btn"
+          type="button"
+          class="min-h-[44px] rounded-xl bg-card border border-line text-ink font-medium text-xs inline-flex items-center justify-center gap-1 hover:border-gold/50 active:bg-line transition"
+        >
+          <span>下一件</span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M5 5.5v13l10-6.5L5 5.5zm11.5 0h2.5v13h-2.5v-13z" />
+          </svg>
+        </button>
+
+        <button
+          id="player-stop-btn"
+          type="button"
+          class="min-h-[44px] rounded-xl bg-card border border-line text-muted font-medium text-xs inline-flex items-center justify-center gap-1 hover:text-ink hover:border-line active:bg-line transition"
+        >
+          <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="5" y="5" width="14" height="14" rx="2" />
+          </svg>
+          <span>停止</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
