@@ -10,9 +10,17 @@ const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.9.0';
+const APP_VERSION = 'v1.10.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.10.0',
+    date: '2026-12-30',
+    items: [
+      '新增日本京都《收藏室特集：時を塗る—京都のうるしが映した近代》（京都市京瓷美術館，2027/01/26 行程），收錄 8 件官方精選作品、高清照片與 AI 語音導覽',
+      '首頁國家篩選器正式啟用「日本 (1)」與「台灣 (4)」跨國展覽分類',
+    ],
+  },
   {
     version: 'v1.9.0',
     date: '2026-12-30',
