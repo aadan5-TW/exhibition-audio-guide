@@ -10,9 +10,16 @@ const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.12.0';
+const APP_VERSION = 'v1.12.1';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.12.1',
+    date: '2026-12-30',
+    items: [
+      '全館 148 個項目完成圖片總體檢：修復國美館《甘露水》與《水牛群像》縮圖網址，並補齊 5 處缺圖，達成 148 / 148（100%）皆具可顯示照片',
+    ],
+  },
   {
     version: 'v1.12.0',
     date: '2026-12-30',
