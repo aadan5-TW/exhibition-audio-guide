@@ -7,7 +7,7 @@
     "year": "1784",
     "medium": "油彩、畫布",
     "highlight": false,
-    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/%C3%89lisabeth-Louise_Vig%C3%A9e-Le_Brun_-_Comtesse_de_C%C3%A9r%C3%A8s_Former_title_%28from_1963_to_1992%29-_Lady_Folding_a_Letter_-_Google_Art_Project.jpg/960px-%C3%89lisabeth-Louise_Vig%C3%A9e-Le_Brun_-_Comtesse_de_C%C3%A9r%C3%A8s_Former_title_%28from_1963_to_1992%29-_Lady_Folding_a_Letter_-_Google_Art_Project.jpg",
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/The-Comtesse-de-Ceres-by-Elisabeth-Louise-Vigee-LeBrun-1024x538.png",
     "summary": "法國王后御用女畫家筆下的貴族肖像，以收信的瞬間營造自然優雅的宮廷魅力。",
     "audioScript": "歡迎來到《古典光影大師：林布蘭到哥雅》第一展區「繪畫與權力」。開展映入眼簾的第一件作品，是由十八世紀法國最具影響力的女性肖像畫家、也是瑪麗安東妮王后御用畫師維傑勒布倫所繪的《塞雷斯伯爵夫人》。傳統的貴族肖像常常讓人覺得正襟危坐、充滿距離感，但維傑勒布倫最擅長的，就是捕捉人物「看似不經意」的自然瞬間。你可以看看伯爵夫人手中的信件，她正沿著摺線優雅地把信收好，目光溫柔地轉向觀眾，帽飾與衣裙的絲絨光澤既時髦又輕盈。有趣的是，畫家在晚年出版的回憶錄裡還偷偷爆料，這位伯爵夫人曾為了掩蓋秘密戀情而向她借馬車，讓大家誤以為主角是畫家本人。這幅畫不只展現了十八世紀頂尖的肖像技巧，也讓我們窺見法國大革命前夕上流社會複雜迷人的權力與人際網絡。",
     "audioFile": "./audio/2026-09-fubon-toledo-1/01.mp3"
@@ -20,6 +20,7 @@
     "year": "約 1625–1627",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Portrait-of-a-Man-by-Anthony-van-Dyck-1630-1024x768.jpg",
     "summary": "法蘭德斯巴洛克肖像巨匠之作，以黑絲綢、蕾絲領與古典石柱宣告上流地位。",
     "audioScript": "這幅氣場強大的《男子肖像》，出自十七世紀法蘭德斯巴洛克大師安東尼范戴克之手。他是繪畫巨匠魯本斯最得意的門生，後來受邀前往英國擔任國王查理一世的宮廷畫師，幾乎一手定義了往後兩百多年歐洲貴族肖像的標準範本。雖然畫中這位男子的真實姓名至今已不可考，但你可以從畫裡的每一處細節讀出他的顯赫身分：昂貴的黑色絲綢禮服在那個時代反而象徵最高等級的財富，雪白精緻的蕾絲領口與袖口襯托出他挺拔自信的姿態，而背景那根高聳的古典石柱與微微掀開的布幔，則進一步強化了宛如劇院舞台般的尊貴氛圍。范戴克厲害的地方，在於他既能把衣料質感畫得無可挑剔，又能賦予人物一種從容不迫、彷彿天生就屬於權力核心的高雅氣質。",
     "audioFile": "./audio/2026-09-fubon-toledo-1/02.mp3"
@@ -32,6 +33,7 @@
     "year": "1786",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/The-Oath-of-the-Horatii-by-Jacques-Louis-David-1786-1024x768.jpg",
     "summary": "新古典主義代表構圖，以剛毅直線與戲劇性誓言歌頌公共責任與愛國情操。",
     "audioScript": "眼前這幅充滿戲劇張力的《荷拉斯兄弟之誓》，是法國新古典主義大師雅克路易大衛最著名的歷史畫作之一，收藏於美國托雷多美術館的這個版本，是大衛在羅馬完成原作後、與畫室助手緊接著繪製的重要縮小版本。畫面取材自古羅馬傳說：三兄弟為了保衛國家，在父親高舉的三把利劍前宣誓赴戰，即使他們即將面對的敵人是妹妹的未婚夫也在所不惜。你可以比較畫面的左右兩側：左邊是男性剛毅繃緊、像雕塑一樣筆直有力的幾何三角形構圖；右邊則是母親與姊妹們柔弱悲傷的彎曲線條。大衛刻意捨棄了先前洛可可風格的輕浮享樂，改用冰冷清晰的結構與強烈明暗，把繪畫變成宣揚公民美德與政治理想的強大武器，難怪這幅畫會成為法國大革命前夕最具震撼力的精神象徵。",
     "audioFile": "./audio/2026-09-fubon-toledo-1/03.mp3"
@@ -39,67 +41,109 @@
   {
     "id": "04",
     "gallery": "展區 01｜繪畫與權力",
+    "artist": "安東-尚・葛羅 (Antoine-Jean Gros)",
+    "title": "埃勞戰場上的拿破崙",
+    "year": "1807",
+    "medium": "油彩、畫布",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Gros_Napoleon_at_Eylau-e1787807681840.jpg",
+    "summary": "大衛高徒為拿破崙量身打造的歷史油畫習作，在殘酷雪地戰場中塑造慈悲領袖形象。",
+    "audioScript": "這幅氣勢震撼的《埃勞戰場上的拿破崙》，是由新古典主義大師大衛的高徒安東尚葛羅繪製的重要習作，也是「繪畫與權力」最直接的政治宣傳範例。一八〇七年，拿破崙軍隊在波蘭的酷寒雪地裡經歷了一場極度慘烈的戰役，死傷極為慘重；為了穩定國內民心，政府公開徵集畫作來重塑這場戰爭的記憶。葛羅聰明地沒有迴避眼前的傷兵與屍體，而是把拿破崙高高騎在白馬上置於畫面正中央，讓他伸出右手、眼神充滿哀憫地望向戰場，彷彿一位憐憫眾生的神聖統帥。這幅畫清楚提醒著我們：在沒有電視與網路的時代，大師的畫筆就是最強大的國家形象工程。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/04.mp3"
+  },
+  {
+    "id": "05",
+    "gallery": "展區 01｜繪畫與權力",
+    "artist": "弗朗切斯科・薩爾維亞蒂 (Francesco Salviati)",
+    "title": "聖家族與施洗約翰",
+    "year": "約 1545",
+    "medium": "油彩、木板",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/religious-painting-1024x538.png",
+    "summary": "十六世紀佛羅倫斯矯飾主義代表作，以修長優雅的扭轉姿態與冷冽色彩打破古典比例。",
+    "audioScript": "來到十六世紀義大利的矯飾主義世界，你會發現畫家們已經不再滿足於米開朗基羅與拉斐爾那種「完全自然、和諧」的古典比例了。這幅《聖家族與施洗約翰》出自佛羅倫斯名家薩爾維亞蒂之手，他刻意將人物的身軀拉長、讓四肢優雅地扭轉成戲劇性的姿勢，空間也被壓縮得格外緊湊，彷彿一尊精緻而難以捉摸的寶石浮雕。鮮明冷冽的藍、紅與金黃色塊交織在一起，為這幅宗教畫增添了一股宮廷般的華麗與神祕感。正是這種大膽追求「理想優雅」的風格，後來從義大利一路傳入法國宮廷，成為極具影響力的楓丹白露畫派源頭。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/05.mp3"
+  },
+  {
+    "id": "06",
+    "gallery": "展區 01｜繪畫與權力",
     "artist": "艾爾・葛雷柯 (El Greco)",
     "title": "園中苦禱",
     "year": "約 1590–1595",
     "medium": "油彩、畫布",
     "highlight": true,
-    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/El_Greco_019.jpg/960px-El_Greco_019.jpg",
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/The-Agony-in-the-Garden-by-El-Greco-1590-95-1024x768.jpg",
     "summary": "拉長扭曲的人物比例與冷冽神祕的光影，展現宗教畫中最強烈的心靈震撼。",
     "audioScript": "如果說剛才的大衛追求的是理性與秩序，那麼艾爾葛雷柯的這幅《園中苦禱》帶來的就是一種超越現實、令人屏息的精神震動。葛雷柯出生於希臘克里特島，早年受過拜占庭聖像畫訓練，後來又吸收了威尼斯畫派的色彩與羅馬矯飾主義的誇張比例，最終在西班牙發展出獨樹一幟的前衛畫風。畫面描繪耶穌在被捕前夕於客西馬尼園中禱告的夜晚：三位門徒在左下角陷入沉睡，右上角卻出現了手持長矛、準備前來抓人的士兵。你可以看看畫面裡那些宛如火焰般燃燒扭曲的雲層與岩石，還有耶穌被拉長、仰望天使的身影，冷冽的銀光打在鮮紅長袍上，讓整個空間彷彿發生了一場靈魂的風暴。這種大膽變形與強烈情感表達，在三百年後甚至深深啟發了現代藝術之父塞尚與畢卡索。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/04.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/06.mp3"
   },
   {
-    "id": "05",
+    "id": "07",
+    "gallery": "展區 02｜神話與記憶",
+    "artist": "法蘭西斯科・普里馬蒂喬 (Francesco Primaticcio)",
+    "title": "尤利西斯與潘妮洛普",
+    "year": "約 1563",
+    "medium": "油彩、畫布",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Ulysses-and-Penelope-by-Francesco-Primaticcio-1-1024x538.png",
+    "summary": "描繪荷馬史詩《奧德賽》夫妻重逢的動人夜晚，展現文藝復興晚期對古典神話的迷戀。",
+    "audioScript": "歡迎來到第二展區「神話與記憶」。這幅溫柔親密的《尤利西斯與潘妮洛普》，取材自古希臘經典史詩《奧德賽》裡最動人的一幕：漂泊海上十年的英雄尤利西斯終於回到家鄉，在長夜裡向苦苦等候的妻子傾訴這一路上的驚險奇遇。作者普里馬蒂喬原本來自義大利，後來受法國國王邀請主持楓丹白露宮的藝術工程。你可以看他們兩人靠近的側臉與交疊的雙手，在柔和如燭光般的陰影裡，既流露出古典雕刻般的優雅修長線條，又帶著一種超越時空的深情與眷戀。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/07.mp3"
+  },
+  {
+    "id": "08",
     "gallery": "展區 02｜神話與記憶",
     "artist": "克勞德・洛蘭 (Claude Lorrain)",
     "title": "仙女與薩提爾共舞的風景",
     "year": "1641",
     "medium": "油彩、畫布",
     "highlight": false,
-    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Claude_Lorrain_-_Landscape_with_Dancing_Satyrs_and_Nymphs_-_Google_Art_Project.jpg/960px-Claude_Lorrain_-_Landscape_with_Dancing_Satyrs_and_Nymphs_-_Google_Art_Project.jpg",
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Landscape-with-Nymph-and-Satyr-Dancing-by-Claude-Lorrain-1641-1024x768.jpg",
     "summary": "十七世紀古典理想風景典範，以柔和金色逆光營造詩意而寧靜的古代樂園。",
     "audioScript": "歡迎進入第二展區「神話與記憶」。站在克勞德洛蘭這幅《仙女與薩提爾共舞的風景》面前，你會立刻覺得呼吸變得平靜許多。洛蘭出身法國，年輕時據說當過糕餅師，後來前往羅馬在畫家的工作室打雜並學習繪畫，沒想到最終竟成為十七世紀歐洲最偉大的風景畫大師。在那個時代，風景畫通常只是背景陪襯，但洛蘭卻把大自然變成了真正的舞台主角。你可以順著畫面的光線往遠方看：高大的樹叢像劇院布幕一樣框住兩側，前景雖然有神話裡的仙女與薩提爾正在起舞，但真正讓人移不開目光的，是遠處層層後退的丘陵、水面，以及沐浴在金色暮光裡的天空。這種和諧寧靜、如詩如畫的理想風景，不僅風靡了當時前往義大利「壯遊」的歐洲貴族，後來更深深影響了英國浪漫主義大師透納。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/05.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/08.mp3"
   },
   {
-    "id": "06",
+    "id": "09",
     "gallery": "展區 02｜神話與記憶",
     "artist": "喬凡尼・保羅・帕尼尼 (Giovanni Paolo Panini)",
     "title": "法爾內塞海克力斯雕像與廢墟",
     "year": "約 1730–1735",
     "medium": "油彩、畫布",
     "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Architectural-Fantasy-with-a-Concert-Party-and-Ruins-with-Farnese-Hercules-by-Panini-1716-17-edited-2-745x1024.jpg",
     "summary": "將分散於不同地點的羅馬古蹟與名雕重新組合，打造一座想像中的露天博物館。",
     "audioScript": "十八世紀的歐洲貴族青年流行一趟稱為「壯遊」的長途文化旅行，而羅馬就是整趟旅程中最耀眼的終點站。為了讓這些旅人能把羅馬的回憶打包帶回家，義大利畫家帕尼尼發展出了一種非常受歡迎的「幻想建築畫」。這幅《法爾內塞海克力斯雕像與廢墟》就是他的拿手絕活：畫面裡那些雄偉的羅馬圓柱、傾圮的石牆與古代雕像，其實並不一定真實坐落在同一個街角，而是帕尼尼像策展人一樣，把羅馬各地最著名的古蹟全部挑選出來，重新拼貼成一個理想化、充滿戲劇感的露天博物館。畫面中央最醒目的，就是肌肉結實、倚靠著木棒沉思的巨大海克力斯雕像，腳下則有幾個微小的旅人正仰頭驚嘆。看著這幅畫，你彷彿能感受到十八世紀人們對古羅馬文明那種近乎著迷的浪漫想像。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/06.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/09.mp3"
   },
   {
-    "id": "07",
+    "id": "10",
     "gallery": "展區 02｜神話與記憶",
     "artist": "于貝爾・羅貝爾 (Hubert Robert)",
     "title": "古文物修復師的羅馬工作室",
     "year": "1783",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Roberts-painting-e1787807914174-edited.png",
     "summary": "帕尼尼高徒筆下的廢墟美學，在挑高拱頂與雕像之間交織出時間流逝的詩意。",
     "audioScript": "這幅氣勢非凡、充滿神祕光線的《古文物修復師的羅馬工作室》，是由剛才那位帕尼尼的高徒于貝爾羅貝爾在一七八三年創作的。他曾被當代人暱稱為「廢墟的羅貝爾」，因為沒有人比他更懂得如何把殘破的古代遺跡畫得如此優雅而令人感傷。在這座彷彿沒有盡頭的挑高石砌拱頂大廳裡，堆滿了剛出土的古羅馬大理石頭像、浮雕與石棺；幾束柔和的陽光從窗戶斜斜灑下，照亮正在工作的工匠與前來鑑賞古董的學者。這幅畫巧妙地捕捉了啟蒙時代歐洲人對歷史的新態度：古代不再只是冰冷的教科書，而是像一座正在修復中的寶藏，提醒著我們文明雖然會隨著時間風化崩塌，卻也總能在後人的凝視與雙手中重新獲得生命。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/07.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/10.mp3"
   },
   {
-    "id": "08",
+    "id": "11",
     "gallery": "展區 03｜藝術事業",
     "artist": "林布蘭・范・萊恩 (Rembrandt van Rijn)",
     "title": "戴羽飾帽的男子",
     "year": "1631",
     "medium": "油彩、木板",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Untitled-design-1024x538.png",
     "summary": "林布蘭青年時期的傑作，以聚光燈般的明暗對比刻畫絲絨質感與自信神情。",
     "audioScript": "來到第三展區「藝術事業」，這裡要帶我們打破「孤獨天才」的迷思，看看荷蘭黃金時代的大師林布蘭如何在真實的藝術市場中大放異彩。這幅創作於一六三一年的《戴羽飾帽的男子》，是林布蘭約二十五歲剛準備在阿姆斯特丹大展身手時的傑作。你可以盯著光線看——他像舞台燈光師一樣，讓柔和卻銳利的光束精準落在年輕人右臉、亮澤的金屬肩甲，還有帽子上那根蓬鬆輕盈的鴕鳥羽毛上。人物身上穿著帶點戲劇感的異國服飾，眉宇間充滿意氣風發的自信。這其實正是當時荷蘭市場非常搶手的一種人物習作「特羅尼」，畫家藉著這種充滿個性與故事感的肖像展示自己高超的筆觸與光影功力，就像一張最華麗的個人作品集名片。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/08.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/11.mp3"
   },
   {
-    "id": "09",
+    "id": "12",
     "gallery": "展區 03｜藝術事業",
     "artist": "法蘭西斯科・哥雅 (Francisco de Goya)",
     "title": "孩童與推車",
@@ -109,66 +153,136 @@
     "image": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Ni%C3%B1os_del_carret%C3%B3n_de_Francisco_Goya.jpg",
     "summary": "西班牙巨匠早年為王室掛毯創作的活潑小品，洋溢純真童趣與柔和明亮色彩。",
     "audioScript": "提起西班牙大師哥雅，許多人腦海裡浮現的往往是他晚年那些黑暗、恐怖又充滿批判意味的版畫與黑畫。但站在這幅《孩童與推車》前面，你會驚訝地發現，年輕時的哥雅其實也曾畫過如此陽光、可愛、洋溢歡笑的畫面！這幅畫完成於一七七八年，是他受聘為西班牙王室掛毯工坊繪製的草圖之一，用來裝飾宮殿裡的起居空間。畫面中幾名活潑的男孩正在玩耍，有的拉著木頭小推車、有的吹著小喇叭，連一旁的小狗似乎都想加入這場遊戲。哥雅用輕快明亮的色彩與柔美的筆觸，生動捕捉了孩子們晃動的小腿與天真笑容，讓人同時看見這位傳奇大師如何在職業生涯早期游刃有餘地回應王室品味與時代需求。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/09.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/12.mp3"
   },
   {
-    "id": "10",
+    "id": "13",
+    "gallery": "展區 03｜藝術事業",
+    "artist": "保羅・委羅內塞 (Paolo Veronese)",
+    "title": "基督與百夫長",
+    "year": "約 1575–1580",
+    "medium": "油彩、畫布",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Christ-and-the-Centurion-by-Paolo-Veronese-1575-80-1024x768.jpg",
+    "summary": "威尼斯畫派大師的宏偉敘事畫，展現家族工作坊協作與華麗服飾色彩的極致表現。",
+    "audioScript": "這幅場面宏大、色彩輝煌的《基督與百夫長》，是十六世紀威尼斯畫派大師委羅內塞的代表作之一。畫面描繪一名擁有高階軍職的羅馬百夫長，在耶穌面前謙卑地跪下，請求醫治自己生病的僕人。你可以欣賞威尼斯畫派最引以為傲的視覺魔法：耀眼的紅衣、閃亮的盔甲、恢弘的古典石柱與蔚藍天空，把宗教故事演繹得像一場盛大的宮廷歌劇。更值得留意的是，在第三展區「藝術事業」裡，這幅畫也揭示了大師工作坊的真實運作方式——當時像委羅內塞這類炙手可熱的藝術家，會與家人和助手分工合作，共同完成這樣尺幅巨大的委託鉅作。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/13.mp3"
+  },
+  {
+    "id": "14",
+    "gallery": "展區 03｜藝術事業",
+    "artist": "卡納萊托 (Canaletto)",
+    "title": "威尼斯斯拉夫人堤岸",
+    "year": "約 1735",
+    "medium": "油彩、畫布",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/View-of-the-Riva-degli-Schiavoni-Venice-1-1024x768.jpg",
+    "summary": "十八世紀威尼斯風景明信片鼻祖之作，以精密透視與明亮日光留住歐洲旅人壯遊記憶。",
+    "audioScript": "如果你去過威尼斯、或者曾經買過威尼斯的風景明信片，那你一定會對卡納萊托的畫風感到親切無比。在還沒有照相機的十八世紀，前往義大利旅行的英國貴族最想帶回家的紀念品，就是一幅卡納萊托親筆繪製的水都風光。在這幅《威尼斯斯拉夫人堤岸》裡，他精準得像使用廣角鏡頭一樣，把港灣裡的貢多拉、陽光灑落的石砌碼頭、遠處的總督宮與人來人往的市民通通收入眼底。透過與英國畫商的密切合作，卡納萊托把「旅遊風景畫」經營成一門極其成功的國際藝術事業。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/14.mp3"
+  },
+  {
+    "id": "15",
     "gallery": "展區 04｜日常之美",
     "artist": "林布蘭・范・萊恩 (Rembrandt van Rijn)",
     "title": "穿皮草大衣的男子",
     "year": "約 1655–1660",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Untitled-design-1024x538.png",
     "summary": "林布蘭晚期深沉內斂的肖像鉅作，層層厚塗的油彩折射出歲月沉澱的生命厚度。",
     "audioScript": "剛才在第三展區，我們看到了林布蘭二十五歲時充滿銳氣的《戴羽飾帽的男子》；現在來到第四展區「日常之美」，請把這幅相隔近三十年、完成於一六五五至一六六〇年間的《穿皮草大衣的男子》放在一起對照欣賞。此時的林布蘭早已歷經妻子早逝、財務破產與市場品味改變的種種考驗，但他卻在畫布上達到了前所未有的藝術深度。他不再刻意炫耀細緻如絲的羽毛或亮面盔甲，而是用更寬廣、厚重、層層堆疊的油彩筆觸，把深棕色的皮草大衣與溫暖的膚色融進濃郁的陰影之中。你可以仔細看畫中男子的雙眼與神情，既平靜、沉穩，又似乎藏著說不完的人生故事。林布蘭晚年最動人的地方就在這裡：光線不只是打在皮膚上，而是彷彿從人物的靈魂深處緩緩透出來。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/10.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/15.mp3"
   },
   {
-    "id": "11",
+    "id": "16",
     "gallery": "展區 04｜日常之美",
     "artist": "法蘭斯・哈爾斯 (Frans Hals)",
     "title": "風景中的范・坎彭家族肖像",
     "year": "約 1623–1625",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Van-Campen-Family-Portrait-in-a-Landscape-by-Frans-Hals-1623-25-1024x768.jpg",
     "summary": "荷蘭黃金時代最活潑的家族群像，捕捉十幾位成員互動的親切笑容與幸福氛圍。",
     "audioScript": "十七世紀荷蘭因為海上貿易發達，中產階級與富商迅速崛起，他們熱愛委託畫家為自己和家人留下紀念。法蘭斯哈爾斯的這幅《風景中的范坎彭家族肖像》，就是荷蘭黃金時代極具代表性的家族群像傑作。與傳統那種站得直挺挺、表情嚴肅的家族照完全不同，哈爾斯把整家人安排在戶外的草原與樹林之間，每一個人的姿勢和眼神都鮮活得像剛按下快門的瞬間：有人微笑著看向你、有人低頭安撫懷裡的孩子、小孩們在草地上追逐玩耍，甚至還有人牽著一隻可愛的小羊。哈爾斯以飛快而充滿彈性的筆觸，讓整幅畫洋溢著真實的家庭溫度與幸福感，難怪他會被譽為西方藝術史上最懂得畫「笑容」與「生命力」的大師之一。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/11.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/16.mp3"
   },
   {
-    "id": "12",
+    "id": "17",
+    "gallery": "展區 04｜日常之美",
+    "artist": "尚-巴蒂斯特・夏丹 (Jean-Siméon Chardin)",
+    "title": "洗衣婦／在水槽取水的女子",
+    "year": "約 1733–1739",
+    "medium": "油彩、畫布",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/The-Washerwoman-and-The-Woman-Drawing-Water-at-the-Cistern-by-Chardin-1733-39-1024x768.jpg",
+    "summary": "十八世紀法國靜物與風俗畫詩人，以溫暖柔和的光影致敬平凡家務中的靜謐之美。",
+    "audioScript": "在十八世紀一片追逐宮廷浪漫與享樂的風氣中，尚巴蒂斯特夏丹卻安靜地把目光轉向了廚房與洗衣間裡的普通人。這組《洗衣婦》與《在水槽取水的女子》原本是成對的小品，描繪中產階級家庭裡的日常勞動片刻。夏丹沒有華麗的色彩，也沒有刻意煽情的戲劇衝突，他只用極其溫柔、紮實的厚塗筆觸，讓柔和的微光落在粗布圍裙、木桶與陶罐的邊緣，使平凡的家務散發出宛如沉思般的靜謐詩意。站在這兩幅小畫前面，我們彷彿也學會了放慢腳步，看見日常生活中那些常被忽略的美好。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/17.mp3"
+  },
+  {
+    "id": "18",
     "gallery": "展區 05｜捕捉自然",
     "artist": "尚-奧諾雷・弗拉戈納爾 (Jean-Honoré Fragonard)",
     "title": "捉迷藏",
     "year": "約 1750–1752",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Untitled-design-7-e1787808978816-edited.png",
     "summary": "法國洛可可藝術的浪漫經典，以花園裡的蒙眼遊戲暗喻青春男女的曖昧與追逐。",
     "audioScript": "走進第五展區「捕捉自然」，畫面的色調頓時變得輕盈明亮許多。這幅洋溢著粉嫩色彩與愉悅氣息的《捉迷藏》，是十八世紀法國洛可可大師弗拉戈納爾非常早期的代表作，當時他才只有二十歲左右。畫面描繪一座陽光斑駁、草木蔥鬱的浪漫花園，年輕的男女正在玩蒙眼捉迷藏的遊戲。仔細觀察他們的表情與小動作：被蒙住眼睛的女孩似乎正微微側著頭偷笑，而一旁躲藏的少年則悄悄探出手指、眼神充滿調皮的期待。在洛可可時代，這類花園遊戲不只是單純的休閒娛樂，更常常帶有青春愛戀、曖昧挑逗與追逐的浪漫隱喻。弗拉戈納爾用羽毛般輕柔的筆觸，把枝葉搖曳的光影和年輕人怦然心動的一瞬間，永遠鎖在了這片迷人的風景之中。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/12.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/18.mp3"
   },
   {
-    "id": "13",
+    "id": "19",
     "gallery": "展區 05｜捕捉自然",
     "artist": "約翰・康斯坦伯 (John Constable)",
     "title": "阿倫德爾磨坊與城堡",
     "year": "1837",
     "medium": "油彩、畫布",
     "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/Arundel-Mill-and-Castle-by-John-Constable-1837-1024x768.jpg",
     "summary": "英國浪漫主義風景大師晚年力作，以澎湃雲層與水光呈現對英格蘭鄉土的深情。",
     "audioScript": "同樣是畫大自然，十九世紀英國風景大師約翰康斯坦伯眼中的自然，和法國洛可可花園有著截然不同的氣質。這幅《阿倫德爾磨坊與城堡》，是他去世前夕完成的最後一件大型代表作，記錄了英格蘭南部阿倫德爾地區的古老磨坊、靜謐水道與遠處矗立在山丘上的城堡。康斯坦伯一生都非常著迷於變化萬千的天空與雲層，他曾經拿著素描本走出畫室，像氣象學家一樣仔細記錄每一天的風向、雲朵形狀與光線變化。你可以看看畫面左上角那片厚實翻湧的雲層，陽光恰好從雲縫中落下，把平靜的河面與古老建築染成金綠色。對他而言，風景不再只是貴族散步的背景，而是承載著鄉土情感、時間流動與大自然崇高力量的真實存在。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/13.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/19.mp3"
   },
   {
-    "id": "14",
+    "id": "20",
+    "gallery": "展區 06｜全球脈絡中的歐洲藝術",
+    "artist": "歐仁・德拉克羅瓦 (Eugène Delacroix)",
+    "title": "哥倫布的歸來",
+    "year": "1839",
+    "medium": "油彩、畫布",
+    "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/The-Return-of-Christopher-Columbus-by-Eugene-Delacroix-1839-1024x768.jpg",
+    "summary": "法國浪漫主義巨匠描繪哥倫布覲見西班牙雙王的歷史瞬間，映照大航海與殖民權力交會。",
+    "audioScript": "歡迎來到展覽最後一個展區「全球脈絡中的歐洲藝術」。法國浪漫主義大師德拉克羅瓦的這幅《哥倫布的歸來》，把我們帶回了一四九三年改變世界歷史的關鍵瞬間：航海家哥倫布剛從美洲返航，正跪在西班牙天主教雙王面前，興奮地展示帶回的黃金、珍禽異獸與奇花異草，而一旁竟然還站著被強迫帶回歐洲的美洲原住民。德拉克羅瓦用熱烈奔放的紅、金色彩和旋渦般動感的筆觸，呈現這場跨越洲際的震撼相遇；策展人也藉此提醒我們，全球貿易與藝術交流的背後，往往同時伴隨著殖民、掠奪與複雜的權力關係。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/20.mp3"
+  },
+  {
+    "id": "21",
+    "gallery": "展區 06｜全球脈絡中的歐洲藝術",
+    "artist": "巴爾塔薩・范・德・阿斯特 (Balthasar van der Ast)",
+    "title": "水果、花卉與貝殼",
+    "year": "17世紀",
+    "medium": "油彩、木板",
+    "highlight": false,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/still-life-painting-1-1024x538.png",
+    "summary": "看似寧靜的荷蘭花卉靜物，實則藏著異國貝殼、仿中國瓷器與大航海全球貿易的縮影。",
+    "audioScript": "看到這幅《水果、花卉與貝殼》，你可能會以為它只是一幅賞心悅目的十七世紀荷蘭靜物畫；但如果放進「全球脈絡」的鏡頭底下來看，它簡直就像一張藏滿世界貿易線索的寶藏地圖！荷蘭當時是歐洲最強大的海上貿易帝國，商人從世界各地帶回珍奇異物。畫裡那隻色彩鮮豔的鸚鵡並非歐洲原生；桌面上的貝殼來自遙遠的印度洋與太平洋；就連那個看起來很像中國青花瓷的花瓶，其實也可能是當時歐洲工匠為了滿足市場渴望而仿製的精品陶器。對當時的收藏家而言，擁有這樣一幅靜物畫，就等於把整個已知世界悄悄收藏在了自家的客廳牆上。",
+    "audioFile": "./audio/2026-09-fubon-toledo-1/21.mp3"
+  },
+  {
+    "id": "22",
     "gallery": "展區 06｜全球脈絡中的歐洲藝術",
     "artist": "約瑟夫・馬洛德・威廉・透納 (Joseph Mallord William Turner)",
     "title": "威尼斯聖地墓園",
     "year": "1842",
     "medium": "油彩、畫布",
     "highlight": true,
+    "image": "https://themuseland.com/wp-content/uploads/2026/08/landscape-painting-by-Turner-1024x538.png",
     "summary": "以幾乎融化的金色水霧與光線重塑水都威尼斯，預示了數十年後印象派的誕生。",
     "audioScript": "來到展覽最後一個展區「全球脈絡中的歐洲藝術」，我們要欣賞的壓軸鉅作，就是英國浪漫主義大師透納在一八四二年創作的《威尼斯聖地墓園》。這幅畫描繪的是水都威尼斯潟湖上的墓園島嶼，但在透納的筆下，古老的教堂、鐘樓、往來的船隻和天空幾乎全部融化進一片金光閃閃、如夢似幻的薄霧之中。站在畫前退後幾步看，你會發現透納其實並不急著把每一扇窗戶或每一根槳都畫得清楚寫實，他真正想抓住的，是威尼斯午後水面折射出來的空氣溫度、濕度與眩目光芒。這種極度大膽、幾乎走向半抽象的光影實驗，在當時被許多保守藝評家批評太過模糊，卻在數十年後成為法國印象派大師莫內最重要的靈感來源，也完美替下一檔《現代藝術百年：莫內到馬諦斯》拉開了序幕。",
-    "audioFile": "./audio/2026-09-fubon-toledo-1/14.mp3"
+    "audioFile": "./audio/2026-09-fubon-toledo-1/22.mp3"
   }
 ]

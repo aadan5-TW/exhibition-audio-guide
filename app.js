@@ -10,16 +10,25 @@ const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.8.0';
+const APP_VERSION = 'v1.9.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.9.0',
+    date: '2026-12-30',
+    items: [
+      '補齊《現代藝術百年：莫內到馬諦斯》至 31 件（31/31 全數含高清作品照片與 AI 語音）',
+      '補齊《古典光影大師：林布蘭到哥雅》至 22 件（22/22 全數含高清作品照片與 AI 語音）',
+      '補上國美館 2026 亞雙《織山》現場照片，全館總計收錄 125 件 AI 導覽音檔',
+      '展覽卡片與內頁清楚標示「精選 X／全展 Y 件」與「全展完整收錄」',
+    ],
+  },
   {
     version: 'v1.8.0',
     date: '2026-12-30',
     items: [
       '首頁新增「展覽時間（年份／月份）」與「展覽所在國家」篩選功能',
-      '新增富邦美術館《現代藝術百年：莫內到馬諦斯－托雷多美術館珍藏展 II》（14 件重點導覽與 AI 語音）',
-      '新增富邦美術館《古典光影大師：林布蘭到哥雅－托雷多美術館珍藏展 I》回顧（14 件重點導覽與 AI 語音）',
+      '新增富邦美術館《現代藝術百年：莫內到馬諦斯－托雷多美術館珍藏展 II》與《古典光影大師：林布蘭到哥雅－托雷多美術館珍藏展 I》',
       '修正 2026/12/12 國美館參觀日期並擴充《時代印記》與《2026 亞洲藝術雙年展：共織》重點展品（共 6 件）',
     ],
   },
@@ -2152,8 +2161,14 @@ function renderHome() {
 
             <div class="mt-4 pt-3 border-t border-line/80">
               <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
-                <span class="text-muted">導覽進度${customCount > 0 ? `（含補登 ${customCount}）` : ''}</span>
-                <div class="flex items-center gap-2">
+                <span class="text-muted">導覽進度（${
+                  ex.exhibitionTotal && progress.totalCount < ex.exhibitionTotal
+                    ? `精選 ${progress.totalCount}／全展 ${ex.exhibitionTotal} 件`
+                    : ex.exhibitionTotal
+                    ? `全展完整 ${progress.totalCount} 件`
+                    : `精選 ${progress.totalCount} 件`
+                }${customCount > 0 ? `・含補登 ${customCount}` : ''}）</span>
+                <div class="flex items-center gap-2 shrink-0">
                   ${
                     favCount > 0
                       ? `<span class="inline-flex items-center gap-0.5 text-[11px] font-medium text-rose-400 tabular-nums">♥ ${favCount}</span>`
@@ -2178,11 +2193,19 @@ function renderHome() {
 function renderDetailHeader(ex) {
   const p = getProgress(ex.id);
   const statusText = ex.status === 'upcoming' ? '即將前往' : '已參觀回顧';
+  const scopeText =
+    ex.exhibitionTotal && p.totalCount < ex.exhibitionTotal
+      ? `精選導覽 ${p.totalCount} 件（全展共 ${ex.exhibitionTotal} 件）`
+      : ex.exhibitionTotal
+      ? `全展完整收錄 ${p.totalCount} 件`
+      : `精選導覽 ${p.totalCount} 件`;
+  const locPrefix = ex.country ? `${ex.country}・${ex.city}` : ex.city;
   el.detailTitle.textContent = ex.title;
   el.detailMeta.innerHTML = `
     <span class="tabular-nums text-gold">${escapeHtml(formatDate(ex.date))}</span>
     <span>${escapeHtml(statusText)}</span>
-    <span>${escapeHtml(ex.city)}・${escapeHtml(ex.venue)}</span>
+    <span>${escapeHtml(locPrefix)}・${escapeHtml(ex.venue)}</span>
+    <span class="text-gold/90">${escapeHtml(scopeText)}</span>
   `;
   el.detailProgressLabel.textContent = `已聽 ${p.visitedCount} / ${p.totalCount} 件`;
   el.detailProgressBar.style.width = `${p.percent}%`;
