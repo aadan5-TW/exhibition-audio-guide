@@ -74,7 +74,14 @@ const el = {
   customMediumInput: document.getElementById('custom-medium'),
   customSummaryInput: document.getElementById('custom-summary'),
   customScriptInput: document.getElementById('custom-script'),
+  customImageInput: document.getElementById('custom-image'),
   customHighlightInput: document.getElementById('custom-highlight'),
+
+  imageLightbox: document.getElementById('image-lightbox'),
+  lightboxCloseBtn: document.getElementById('lightbox-close-btn'),
+  lightboxImg: document.getElementById('lightbox-img'),
+  lightboxTitle: document.getElementById('lightbox-title'),
+  lightboxArtist: document.getElementById('lightbox-artist'),
 
   stickyPlayer: document.getElementById('sticky-player'),
   playerEq: document.getElementById('player-eq'),
@@ -704,6 +711,7 @@ function handleAddItemSubmit(e) {
   const medium = el.customMediumInput.value.trim() || '現場補登';
   const summary = el.customSummaryInput.value.trim();
   const audioScript = el.customScriptInput.value.trim() || summary;
+  const image = el.customImageInput ? el.customImageInput.value.trim() : '';
   const highlight = el.customHighlightInput.checked;
 
   if (!id || !artist || !title || !summary) {
@@ -729,6 +737,7 @@ function handleAddItemSubmit(e) {
     highlight,
     summary,
     audioScript,
+    ...(image ? { image } : {}),
   };
 
   const customList = getCustomItems(exId);
@@ -1146,6 +1155,29 @@ function renderArtworks() {
           <h3 class="mt-0.5 text-lg font-bold text-ink leading-snug">${escapeHtml(item.title)}</h3>
           <p class="mt-1 text-xs text-muted">${escapeHtml(item.year)} ・ ${escapeHtml(item.medium)}</p>
 
+          ${
+            item.image
+              ? `<button
+                  type="button"
+                  data-zoom-image="${escapeHtml(item.image)}"
+                  data-zoom-title="#${escapeHtml(item.id)} ${escapeHtml(item.title)}"
+                  data-zoom-artist="${escapeHtml(item.artist)}"
+                  class="mt-3 h-64 w-full overflow-hidden rounded-xl bg-[#0D0D0D] border border-line/80 hover:border-gold/50 transition-colors focus:outline-none focus:ring-2 focus:ring-gold/50 flex items-center justify-center p-1"
+                  aria-label="放大檢視 ${escapeHtml(item.title)}"
+                >
+                  <img
+                    src="${escapeHtml(item.image)}"
+                    alt="${escapeHtml(item.title)}"
+                    loading="lazy"
+                    decoding="async"
+                    referrerpolicy="no-referrer"
+                    class="max-h-full max-w-full object-contain block rounded-lg"
+                    onerror="this.closest('[data-zoom-image]').classList.add('hidden')"
+                  />
+                </button>`
+              : ''
+          }
+
           <!-- One-line summary -->
           <p class="mt-3 text-sm text-ink/90 leading-relaxed">${escapeHtml(item.summary)}</p>
 
@@ -1188,12 +1220,32 @@ function renderArtworks() {
   el.artworkList.innerHTML = html;
 }
 
+// ==================== IMAGE LIGHTBOX ====================
+
+function openLightbox(src, title, artist) {
+  if (!el.imageLightbox || !src) return;
+  el.lightboxImg.src = src;
+  el.lightboxImg.alt = title || '作品照片';
+  el.lightboxTitle.textContent = title || '';
+  el.lightboxArtist.textContent = artist || '';
+  el.imageLightbox.classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+}
+
+function closeLightbox() {
+  if (!el.imageLightbox) return;
+  el.imageLightbox.classList.add('hidden');
+  el.lightboxImg.src = '';
+  document.body.classList.remove('overflow-hidden');
+}
+
 // ==================== NAVIGATION / ROUTING ====================
 
 function showHome() {
   state.currentView = 'home';
   state.currentExhibition = null;
   closeAddItemModal();
+  closeLightbox();
   el.detailView.classList.add('hidden');
   el.homeView.classList.remove('hidden');
   updateProgressUI();
@@ -1329,9 +1381,22 @@ function bindEvents() {
   el.addItemForm.addEventListener('submit', handleAddItemSubmit);
   el.exportJsonBtn.addEventListener('click', exportCurrentExhibitionJson);
 
-  // Close modal with Escape
+  // Image lightbox close controls
+  if (el.lightboxCloseBtn) {
+    el.lightboxCloseBtn.addEventListener('click', closeLightbox);
+  }
+  if (el.imageLightbox) {
+    el.imageLightbox.addEventListener('click', (e) => {
+      if (e.target === el.imageLightbox) closeLightbox();
+    });
+  }
+
+  // Close modals with Escape
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !el.addItemModal.classList.contains('hidden')) {
+    if (e.key !== 'Escape') return;
+    if (el.imageLightbox && !el.imageLightbox.classList.contains('hidden')) {
+      closeLightbox();
+    } else if (!el.addItemModal.classList.contains('hidden')) {
       closeAddItemModal();
     }
   });
@@ -1349,6 +1414,16 @@ function bindEvents() {
   el.artworkList.addEventListener('click', (e) => {
     if (!state.currentExhibition) return;
     const exId = state.currentExhibition.id;
+
+    const zoomBtn = e.target.closest('[data-zoom-image]');
+    if (zoomBtn) {
+      openLightbox(
+        zoomBtn.dataset.zoomImage,
+        zoomBtn.dataset.zoomTitle,
+        zoomBtn.dataset.zoomArtist
+      );
+      return;
+    }
 
     const deleteBtn = e.target.closest('[data-delete-custom]');
     if (deleteBtn) {

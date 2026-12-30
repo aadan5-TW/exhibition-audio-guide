@@ -449,6 +449,17 @@
           ></textarea>
         </div>
 
+        <div>
+          <label for="custom-image" class="block text-xs text-muted mb-1">圖片網址（選填）</label>
+          <input
+            id="custom-image"
+            name="image"
+            type="url"
+            placeholder="https://...（選填）"
+            class="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80"
+          />
+        </div>
+
         <label class="inline-flex items-center gap-2 min-h-[36px] cursor-pointer select-none">
           <input
             id="custom-highlight"
@@ -475,6 +486,37 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== IMAGE LIGHTBOX MODAL ==================== -->
+  <div
+    id="image-lightbox"
+    class="hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-label="作品照片放大檢視"
+  >
+    <button
+      id="lightbox-close-btn"
+      type="button"
+      aria-label="關閉圖片預覽"
+      class="fixed top-4 right-4 z-10 min-h-[44px] min-w-[44px] rounded-full bg-card/90 border border-line text-ink hover:border-gold/60 flex items-center justify-center transition-colors"
+    >
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 6L6 18M6 6l12 12" />
+      </svg>
+    </button>
+    <img
+      id="lightbox-img"
+      src=""
+      alt=""
+      referrerpolicy="no-referrer"
+      class="max-h-[78vh] max-w-full object-contain rounded-xl border border-line bg-[#0D0D0D] shadow-2xl"
+    />
+    <div id="lightbox-caption" class="mt-4 max-w-lg text-center px-3">
+      <p id="lightbox-title" class="text-sm font-semibold text-ink"></p>
+      <p id="lightbox-artist" class="text-xs text-muted mt-0.5"></p>
     </div>
   </div>
 
