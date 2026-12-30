@@ -10,9 +10,17 @@ const PREF_SPEECH_VOICE_KEY = 'pref_speech_voice_uri';
 const PREF_THEME_KEY = 'pref_theme';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.10.0';
+const APP_VERSION = 'v1.11.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.11.0',
+    date: '2026-12-30',
+    items: [
+      '京都《時を塗る》展覽新增「博物館介紹」專區（建築歷史、岡崎順遊動線、ENFUSE 限定漆椀和菓子）',
+      '擴充京都展至 15 則導覽與 AI 語音（補齊漆藝演變總覽、楠部彌弌《色繪扇面三友茶碗》、菊池契月前文藝復興與西洋版畫五大技法）',
+    ],
+  },
   {
     version: 'v1.10.0',
     date: '2026-12-30',
