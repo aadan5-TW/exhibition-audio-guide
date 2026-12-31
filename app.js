@@ -11,14 +11,23 @@ const PREF_THEME_KEY = 'pref_theme';
 const PREF_GEMINI_API_KEY = 'pref_gemini_api_key';
 const PREF_GEMINI_MODEL = 'pref_gemini_model';
 const PREF_GEMINI_THINKING = 'pref_gemini_thinking_level';
-const GEMINI_DEFAULT_MODEL = 'gemini-helium';
+const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_DEFAULT_THINKING = 'low';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.14.0';
+const APP_VERSION = 'v1.14.1';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.14.1',
+    date: '2026-12-31',
+    items: [
+      '在「＋ 補充展品」AI 辨識區塊內直接加入「辨識模型」與「辨識複雜度（低／中／高）」手動切換選單（預設改為免費層最穩定的 3.5 Flash-Lite），自動記憶於本機並與設定頁雙向同步',
+      '新增 AI 辨識即時進度條、耗時計時器與逐步驟紀錄輸出（清楚顯示每次呼叫、HTTP 狀態碼、重試與備援切換原因，方便立即排查失敗原因）',
+      '優化手動新增展品的「移除」按鈕樣式，加入刪除確認視窗並同步清除已閱覽與收藏紀錄',
+    ],
+  },
   {
     version: 'v1.14.0',
     date: '2026-12-30',
@@ -254,8 +263,15 @@ const el = {
   customPhotoClearBtn: document.getElementById('custom-photo-clear-btn'),
   aiRecognizeBtn: document.getElementById('ai-recognize-btn'),
   aiRecognizeBtnLabel: document.getElementById('ai-recognize-btn-label'),
+  aiInlineModelSelect: document.getElementById('ai-inline-model-select'),
+  aiInlineThinkingSelect: document.getElementById('ai-inline-thinking-select'),
   aiCancelBtn: document.getElementById('ai-cancel-btn'),
   aiRecognizeStatus: document.getElementById('ai-recognize-status'),
+  aiProgressPanel: document.getElementById('ai-progress-panel'),
+  aiProgressStage: document.getElementById('ai-progress-stage'),
+  aiProgressElapsed: document.getElementById('ai-progress-elapsed'),
+  aiProgressBar: document.getElementById('ai-progress-bar'),
+  aiProgressLog: document.getElementById('ai-progress-log'),
   aiRecognizeWarnings: document.getElementById('ai-recognize-warnings'),
   aiKeyInlineWrap: document.getElementById('ai-key-inline-wrap'),
   aiKeyInlineInput: document.getElementById('ai-key-inline-input'),
@@ -1347,12 +1363,40 @@ function resolveGeminiTimeoutMs(thinkingLevel, isFallback = false) {
 function buildGeminiFallbackChain(primaryModel) {
   const primary = String(primaryModel || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL;
   // Never auto-fallback to paid-tier gemini-4-neon
-  const defaults = [GEMINI_DEFAULT_MODEL, 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+  const defaults = [GEMINI_DEFAULT_MODEL, 'gemini-helium', 'gemini-4-hydrogen'];
   return Array.from(new Set([primary, ...defaults]));
+}
+
+function setGeminiModelPref(rawModel) {
+  const val = String(rawModel || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL;
+  try {
+    localStorage.setItem(PREF_GEMINI_MODEL, val);
+  } catch {
+    // Ignore
+  }
+  if (el.geminiModelSelect) el.geminiModelSelect.value = val;
+  if (el.aiInlineModelSelect) el.aiInlineModelSelect.value = val;
+  showToast(`已記憶辨識模型：${val}`);
+}
+
+function setGeminiThinkingPref(rawLevel) {
+  const val = ['low', 'medium', 'high'].includes(String(rawLevel || '').trim().toLowerCase())
+    ? String(rawLevel).trim().toLowerCase()
+    : GEMINI_DEFAULT_THINKING;
+  try {
+    localStorage.setItem(PREF_GEMINI_THINKING, val);
+  } catch {
+    // Ignore
+  }
+  if (el.geminiThinkingSelect) el.geminiThinkingSelect.value = val;
+  if (el.aiInlineThinkingSelect) el.aiInlineThinkingSelect.value = val;
+  showToast(`已記憶辨識複雜度：${getThinkingShortLabel(val)}`);
 }
 
 function updateGeminiKeyStatusUI() {
   const key = getGeminiApiKey();
+  const model = getGeminiModel();
+  const thinking = getGeminiThinkingLevel();
   if (el.geminiApiKeyStatus) {
     if (key) {
       const tail = key.slice(-4);
@@ -1366,12 +1410,10 @@ function updateGeminiKeyStatusUI() {
   if (el.geminiApiKeyInput && document.activeElement !== el.geminiApiKeyInput) {
     el.geminiApiKeyInput.value = key;
   }
-  if (el.geminiModelSelect) {
-    el.geminiModelSelect.value = getGeminiModel();
-  }
-  if (el.geminiThinkingSelect) {
-    el.geminiThinkingSelect.value = getGeminiThinkingLevel();
-  }
+  if (el.geminiModelSelect) el.geminiModelSelect.value = model;
+  if (el.geminiThinkingSelect) el.geminiThinkingSelect.value = thinking;
+  if (el.aiInlineModelSelect) el.aiInlineModelSelect.value = model;
+  if (el.aiInlineThinkingSelect) el.aiInlineThinkingSelect.value = thinking;
   if (el.aiKeyInlineWrap && key) {
     el.aiKeyInlineWrap.classList.add('hidden');
   }
@@ -1411,6 +1453,99 @@ function setAiStatus(message, tone = 'muted') {
   el.aiRecognizeStatus.className = `text-[11px] leading-relaxed ${colorCls}`;
   el.aiRecognizeStatus.textContent = message;
   el.aiRecognizeStatus.classList.remove('hidden');
+}
+
+let aiElapsedTimer = null;
+let aiProgressStartMs = 0;
+
+function stopAiProgressTimer() {
+  if (aiElapsedTimer !== null) {
+    clearInterval(aiElapsedTimer);
+    aiElapsedTimer = null;
+  }
+  if (aiProgressStartMs > 0 && el.aiProgressElapsed) {
+    el.aiProgressElapsed.textContent = `${((performance.now() - aiProgressStartMs) / 1000).toFixed(1)}s`;
+  }
+}
+
+function resetAiProgress() {
+  stopAiProgressTimer();
+  aiProgressStartMs = 0;
+  if (el.aiProgressPanel) el.aiProgressPanel.classList.add('hidden');
+  if (el.aiProgressBar) {
+    el.aiProgressBar.style.width = '0%';
+    el.aiProgressBar.className = 'h-full rounded-full bg-gold transition-all duration-300';
+  }
+  if (el.aiProgressStage) {
+    el.aiProgressStage.textContent = '準備中…';
+    el.aiProgressStage.className = 'font-medium text-gold truncate';
+  }
+  if (el.aiProgressElapsed) el.aiProgressElapsed.textContent = '0.0s';
+  if (el.aiProgressLog) el.aiProgressLog.innerHTML = '';
+}
+
+function startAiProgress(startMs) {
+  stopAiProgressTimer();
+  aiProgressStartMs = typeof startMs === 'number' ? startMs : performance.now();
+  if (el.aiProgressPanel) el.aiProgressPanel.classList.remove('hidden');
+  if (el.aiProgressLog) el.aiProgressLog.innerHTML = '';
+  if (el.aiProgressElapsed) el.aiProgressElapsed.textContent = '0.0s';
+  if (el.aiProgressBar) {
+    el.aiProgressBar.className = 'h-full rounded-full bg-gold transition-all duration-300';
+    el.aiProgressBar.style.width = '8%';
+  }
+  if (el.aiProgressStage) {
+    el.aiProgressStage.textContent = '準備中…';
+    el.aiProgressStage.className = 'font-medium text-gold truncate';
+  }
+  aiElapsedTimer = setInterval(() => {
+    if (aiProgressStartMs > 0 && el.aiProgressElapsed) {
+      el.aiProgressElapsed.textContent = `${((performance.now() - aiProgressStartMs) / 1000).toFixed(1)}s`;
+    }
+  }, 100);
+}
+
+function appendAiProgressStep(stageText, percent, logMessage, tone = 'active') {
+  if (el.aiProgressStage) {
+    const stageColor =
+      tone === 'success'
+        ? 'text-emerald-400'
+        : tone === 'error'
+        ? 'text-rose-400'
+        : tone === 'muted'
+        ? 'text-muted'
+        : 'text-gold';
+    el.aiProgressStage.textContent = stageText;
+    el.aiProgressStage.className = `font-medium ${stageColor} truncate`;
+  }
+  if (el.aiProgressBar) {
+    const barColor =
+      tone === 'success'
+        ? 'bg-emerald-400'
+        : tone === 'error'
+        ? 'bg-rose-400'
+        : tone === 'muted'
+        ? 'bg-muted'
+        : 'bg-gold';
+    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+    el.aiProgressBar.className = `h-full rounded-full ${barColor} transition-all duration-300`;
+    el.aiProgressBar.style.width = `${clamped}%`;
+  }
+  if (el.aiProgressLog && logMessage) {
+    const elapsedSec = aiProgressStartMs > 0
+      ? ((performance.now() - aiProgressStartMs) / 1000).toFixed(1)
+      : '0.0';
+    const li = document.createElement('li');
+    li.className =
+      tone === 'error'
+        ? 'text-rose-400'
+        : tone === 'success'
+        ? 'text-emerald-400'
+        : 'text-muted';
+    li.textContent = `[${elapsedSec}s] ${logMessage}`;
+    el.aiProgressLog.appendChild(li);
+    el.aiProgressLog.scrollTop = el.aiProgressLog.scrollHeight;
+  }
 }
 
 function setAiWarnings(warnings, confidence) {
@@ -1686,6 +1821,12 @@ async function recognizeArtworkFromPhoto() {
 
   state.isAiRecognizing = true;
   setAiWarnings([], '');
+  startAiProgress(overallStart);
+  appendAiProgressStep(
+    '準備圖片與請求參數',
+    12,
+    `模型：${primaryModel}｜複雜度：${getThinkingShortLabel(requestedThinking)}｜備援鏈：${candidates.join(' → ')}`
+  );
   if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = true;
   if (el.aiCancelBtn) el.aiCancelBtn.classList.remove('hidden');
   if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = 'AI 辨識中…';
@@ -1708,6 +1849,12 @@ async function recognizeArtworkFromPhoto() {
         }
 
         const attemptLabel = `第 ${attempt + 1}/${maxAttempts} 次`;
+        const stepPercent = Math.min(72, 24 + idx * 16 + attempt * 10);
+        appendAiProgressStep(
+          `呼叫 ${candidateModel}（${thinkingLabel}）`,
+          stepPercent,
+          `連線 ${candidateModel}（${attemptLabel}，逾時 ${Math.round(timeoutMs / 1000)}s）…`
+        );
         setAiStatus(
           `呼叫 ${candidateModel}（${thinkingLabel}，逾時 ${Math.round(timeoutMs / 1000)} 秒，${attemptLabel}）…`,
           'gold'
@@ -1744,6 +1891,11 @@ async function recognizeArtworkFromPhoto() {
           if (attemptController.signal.aborted) {
             lastRetryableError = `${candidateModel} 超過 ${Math.round(timeoutMs / 1000)} 秒未回應（逾時）`;
             if (idx + 1 < candidates.length) {
+              appendAiProgressStep(
+                `逾時，切換備援 ${candidates[idx + 1]}`,
+                Math.min(76, stepPercent + 6),
+                `${lastRetryableError}，自動切換備援 ${candidates[idx + 1]}…`
+              );
               setAiStatus(`${lastRetryableError}，自動切換備援 ${candidates[idx + 1]}…`, 'gold');
               break;
             }
@@ -1756,6 +1908,11 @@ async function recognizeArtworkFromPhoto() {
         masterController.signal.removeEventListener('abort', onMasterAbort);
 
         if (resp.ok) {
+          appendAiProgressStep(
+            '解析 AI 結構化資料',
+            82,
+            `HTTP 200 成功，正在解析展牌欄位與導覽稿…`
+          );
           const data = await resp.json();
           const rawText = extractInteractionText(data);
           if (!rawText) {
@@ -1773,6 +1930,13 @@ async function recognizeArtworkFromPhoto() {
           }
 
           const elapsed = ((performance.now() - overallStart) / 1000).toFixed(1);
+          stopAiProgressTimer();
+          appendAiProgressStep(
+            `辨識完成（${candidateModel}）`,
+            100,
+            `完成！已填入「${parsed.title || '未命名'}」（信心度：${parsed.confidence || '未標示'}，耗時 ${elapsed}s）`,
+            'success'
+          );
           setAiWarnings(parsed.warnings, parsed.confidence);
           setAiStatus(
             `辨識完成！（${candidateModel}・${thinkingLabel}・耗時 ${elapsed} 秒）確認後可按「儲存並立即播放」。`,
@@ -1792,17 +1956,29 @@ async function recognizeArtworkFromPhoto() {
 
         if (resp.status === 401 || resp.status === 403) {
           if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.remove('hidden');
+          const msg = detail ? `HTTP ${resp.status}：${detail}` : `HTTP ${resp.status}（Key 無效或權限不足）`;
+          appendAiProgressStep('金鑰驗證失敗', 100, msg, 'error');
           throw new Error('API Key 無效或未啟用權限，請重新確認 Key 設定');
         }
 
         if (resp.status === 503) {
           lastRetryableError = detail ? `HTTP 503：${detail}` : 'Gemini 伺服器暫時忙碌（HTTP 503）';
           if (attempt + 1 < maxAttempts) {
+            appendAiProgressStep(
+              `${candidateModel} 忙碌，重試中`,
+              Math.min(76, stepPercent + 4),
+              `${candidateModel} 回傳 ${lastRetryableError}，1.2 秒後重試…`
+            );
             setAiStatus(`${candidateModel} 忙碌（HTTP 503），1.2 秒後重試…`, 'gold');
             await delayMs(1200, masterController.signal);
             continue;
           }
           if (idx + 1 < candidates.length) {
+            appendAiProgressStep(
+              `切換備援 ${candidates[idx + 1]}`,
+              Math.min(76, stepPercent + 6),
+              `${candidateModel} 回傳 ${lastRetryableError}，切換備援 ${candidates[idx + 1]}…`
+            );
             setAiStatus(`${candidateModel} 忙碌（HTTP 503），切換備援 ${candidates[idx + 1]}…`, 'gold');
             break;
           }
@@ -1814,27 +1990,40 @@ async function recognizeArtworkFromPhoto() {
             resp.status === 429
               ? `${candidateModel} 達額度上限（HTTP 429）`
               : `${candidateModel} 無法存取（HTTP 404）`;
+          const logDetail = detail ? `${lastRetryableError}｜${detail}` : lastRetryableError;
           if (idx + 1 < candidates.length) {
+            appendAiProgressStep(
+              `切換備援 ${candidates[idx + 1]}`,
+              Math.min(76, stepPercent + 6),
+              `${logDetail} → 切換備援 ${candidates[idx + 1]}…`
+            );
             setAiStatus(`${lastRetryableError}，切換備援 ${candidates[idx + 1]}…`, 'gold');
             break;
           }
+          appendAiProgressStep('模型無可用額度', 100, logDetail, 'error');
           throw new Error(detail ? `${lastRetryableError}：${detail}` : lastRetryableError);
         }
 
-        throw new Error(detail ? `辨識失敗（HTTP ${resp.status}）：${detail}` : `辨識失敗（HTTP ${resp.status}）`);
+        const otherMsg = detail ? `辨識失敗（HTTP ${resp.status}）：${detail}` : `辨識失敗（HTTP ${resp.status}）`;
+        appendAiProgressStep(`HTTP ${resp.status} 錯誤`, 100, otherMsg, 'error');
+        throw new Error(otherMsg);
       }
     }
 
     throw new Error(lastRetryableError || '所有 Gemini 模型目前皆無法使用，請稍後再試');
   } catch (err) {
+    stopAiProgressTimer();
     if (err?.name === 'AbortError') {
+      appendAiProgressStep('已取消辨識', 100, '使用者手動取消辨識', 'muted');
       setAiStatus('已取消 AI 辨識。', 'muted');
       showToast('已取消 AI 辨識');
     } else {
+      appendAiProgressStep('辨識失敗', 100, `錯誤：${err.message || '連線失敗'}`, 'error');
       setAiStatus(err.message || '連線失敗，請檢查網路後重試', 'error');
       showToast(err.message || 'AI 辨識失敗');
     }
   } finally {
+    stopAiProgressTimer();
     aiAbortController = null;
     state.isAiRecognizing = false;
     if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = false;
@@ -1850,7 +2039,9 @@ function openAddItemModal() {
   el.addItemForm.reset();
   clearCustomPhotoPreview();
   setAiStatus('');
+  resetAiProgress();
   setAiWarnings([], '');
+  updateGeminiKeyStatusUI();
   if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.add('hidden');
   el.customIdInput.value = getNextSuggestedId(exId);
   el.customGalleryInput.value = '';
@@ -1949,22 +2140,27 @@ function handleAddItemSubmit(e, { autoPlay = false } = {}) {
 
 function deleteCustomArtwork(exhibitionId, itemId) {
   const customList = getCustomItems(exhibitionId);
-  const nextList = customList.filter((item) => item.id !== itemId);
-  if (nextList.length === customList.length) return;
+  const target = customList.find((item) => item.id === itemId);
+  if (!target) return;
+  if (!window.confirm(`確定要移除手動新增的「#${itemId} ${target.title || ''}」嗎？`)) {
+    return;
+  }
 
+  const nextList = customList.filter((item) => item.id !== itemId);
   if (state.player.exhibitionId === exhibitionId && state.player.itemId === itemId) {
     stopSpeech();
   }
 
   saveCustomItems(exhibitionId, nextList);
   setVisited(exhibitionId, itemId, false);
+  setFavorite(exhibitionId, itemId, false);
   renderDetailHeader(state.currentExhibition);
   renderDetailFilters(exhibitionId);
   populateJumpSelect(exhibitionId);
   updateExportBtnLabel(exhibitionId);
   updateProgressUI();
   renderArtworks();
-  showToast(`已刪除補登作品 #${itemId}`);
+  showToast(`已移除手動新增展品 #${itemId}`);
 }
 
 function exportCurrentExhibitionJson() {
@@ -3207,7 +3403,7 @@ function renderArtworks() {
             <div class="shrink-0 flex items-center gap-0.5">
               ${
                 custom
-                  ? `<button type="button" data-delete-custom="${escapeHtml(item.id)}" class="min-h-[36px] px-2 rounded-lg text-[11px] text-muted hover:text-red-400 hover:bg-line/40 transition-colors">刪除</button>`
+                  ? `<button type="button" data-delete-custom="${escapeHtml(item.id)}" aria-label="移除手動新增展品" title="移除手動新增展品" class="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 bg-rose-500/10 border border-rose-400/40 text-[11px] font-medium text-rose-400 hover:bg-rose-500/20 active:scale-95 transition"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>移除</span></button>`
                   : ''
               }
               <!-- Favorite heart toggle -->
@@ -3559,6 +3755,16 @@ function bindEvents() {
   if (el.aiCancelBtn) {
     el.aiCancelBtn.addEventListener('click', cancelAiRecognition);
   }
+  if (el.aiInlineModelSelect) {
+    el.aiInlineModelSelect.addEventListener('change', (e) => {
+      setGeminiModelPref(e.target.value);
+    });
+  }
+  if (el.aiInlineThinkingSelect) {
+    el.aiInlineThinkingSelect.addEventListener('change', (e) => {
+      setGeminiThinkingPref(e.target.value);
+    });
+  }
   if (el.aiKeyInlineSaveBtn && el.aiKeyInlineInput) {
     el.aiKeyInlineSaveBtn.addEventListener('click', () => {
       const val = el.aiKeyInlineInput.value.trim();
@@ -3642,24 +3848,12 @@ function bindEvents() {
   }
   if (el.geminiModelSelect) {
     el.geminiModelSelect.addEventListener('change', (e) => {
-      const val = e.target.value || GEMINI_DEFAULT_MODEL;
-      try {
-        localStorage.setItem(PREF_GEMINI_MODEL, val);
-      } catch {
-        // Ignore
-      }
-      showToast(`已切換偏好模型：${val}`);
+      setGeminiModelPref(e.target.value);
     });
   }
   if (el.geminiThinkingSelect) {
     el.geminiThinkingSelect.addEventListener('change', (e) => {
-      const val = e.target.value || GEMINI_DEFAULT_THINKING;
-      try {
-        localStorage.setItem(PREF_GEMINI_THINKING, val);
-      } catch {
-        // Ignore
-      }
-      showToast(`已切換思考模式：${getThinkingShortLabel(val)}`);
+      setGeminiThinkingPref(e.target.value);
     });
   }
   if (el.speechVoiceSelect) {

@@ -337,7 +337,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.14.0</span>
+            <span id="app-version-badge">v1.14.1</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -568,6 +568,34 @@
             </button>
           </div>
 
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="ai-inline-model-select" class="block text-[11px] text-muted mb-1">辨識模型</label>
+              <select
+                id="ai-inline-model-select"
+                aria-label="辨識模型"
+                class="w-full min-h-[40px] px-2.5 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80"
+              >
+                <option value="gemini-3.5-flash-lite">3.5 Flash-Lite（推薦極速・免費層最穩）</option>
+                <option value="gemini-helium">Helium（均衡）</option>
+                <option value="gemini-4-hydrogen">4 Hydrogen（均衡）</option>
+                <option value="gemini-4-neon">4 Neon（付費精準）</option>
+              </select>
+            </div>
+            <div>
+              <label for="ai-inline-thinking-select" class="block text-[11px] text-muted mb-1">辨識複雜度</label>
+              <select
+                id="ai-inline-thinking-select"
+                aria-label="辨識複雜度"
+                class="w-full min-h-[40px] px-2.5 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80"
+              >
+                <option value="low">低（快速・預設）</option>
+                <option value="medium">中（均衡）</option>
+                <option value="high">高（深度）</option>
+              </select>
+            </div>
+          </div>
+
           <div class="flex gap-2">
             <button
               id="ai-recognize-btn"
@@ -587,6 +615,17 @@
           </div>
 
           <p id="ai-recognize-status" class="hidden text-[11px] leading-relaxed text-muted"></p>
+
+          <div id="ai-progress-panel" class="hidden rounded-xl bg-card border border-line/90 p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span id="ai-progress-stage" class="font-medium text-gold truncate">準備中…</span>
+              <span id="ai-progress-elapsed" class="text-muted tabular-nums shrink-0">0.0s</span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-canvas overflow-hidden">
+              <div id="ai-progress-bar" class="h-full rounded-full bg-gold transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <ul id="ai-progress-log" class="max-h-32 overflow-y-auto space-y-1 text-[11px] leading-snug font-mono text-muted"></ul>
+          </div>
 
           <div id="ai-recognize-warnings" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 text-[11px] leading-relaxed text-amber-300 space-y-1"></div>
 
@@ -958,8 +997,8 @@
                 id="gemini-model-select"
                 class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80"
               >
-                <option value="gemini-helium">Gemini Helium（推薦均衡）</option>
-                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite（極速穩定）</option>
+                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite（推薦極速・免費層最穩）</option>
+                <option value="gemini-helium">Gemini Helium（均衡備援）</option>
                 <option value="gemini-4-hydrogen">Gemini 4 Hydrogen（均衡備援）</option>
                 <option value="gemini-4-neon">Gemini 4 Neon（付費精準，不作自動備援）</option>
               </select>
@@ -1011,7 +1050,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.14.0</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.14.1</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -1031,7 +1070,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.14.0</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.14.1</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -1171,6 +1210,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.14.0"></script>
+  <script type="module" src="./app.js?v=1.14.1"></script>
 </body>
 </html>
