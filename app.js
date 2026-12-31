@@ -16,9 +16,18 @@ const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.15.0';
+const APP_VERSION = 'v1.15.1';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.15.1',
+    date: '2026-12-31',
+    items: [
+      '全面升級作品高解析度圖源（富邦兩檔展切換為無壓縮原圖、Wikimedia 升級 1920px，《蠍子與青蛙》批次替換為美術館／Wikimedia 高清原圖）',
+      '作品大圖燈箱新增多段放大檢視（100%／200%／300%，支援點擊放大與滑動平移細看筆觸）',
+      '現場拍照壓縮上限提升至 1280px（畫質 85%），並將高解析度抓圖規範存為永久技能',
+    ],
+  },
   {
     version: 'v1.15.0',
     date: '2026-12-31',
@@ -289,6 +298,10 @@ const el = {
 
   imageLightbox: document.getElementById('image-lightbox'),
   lightboxCloseBtn: document.getElementById('lightbox-close-btn'),
+  lightboxStage: document.getElementById('lightbox-stage'),
+  lightboxZoomOut: document.getElementById('lightbox-zoom-out'),
+  lightboxZoomReset: document.getElementById('lightbox-zoom-reset'),
+  lightboxZoomIn: document.getElementById('lightbox-zoom-in'),
   lightboxImg: document.getElementById('lightbox-img'),
   lightboxTitle: document.getElementById('lightbox-title'),
   lightboxArtist: document.getElementById('lightbox-artist'),
@@ -1602,7 +1615,7 @@ function clearCustomPhotoPreview() {
   if (el.customPhotoPreviewWrap) el.customPhotoPreviewWrap.classList.add('hidden');
 }
 
-function compressImageFile(file, { maxDim = 960, quality = 0.78 } = {}) {
+function compressImageFile(file, { maxDim = 1280, quality = 0.85 } = {}) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
       reject(new Error('請選擇圖片檔案'));
@@ -3519,12 +3532,49 @@ function renderArtworks() {
 
 // ==================== IMAGE LIGHTBOX ====================
 
+let lightboxZoom = 1;
+const LIGHTBOX_MIN_ZOOM = 1;
+const LIGHTBOX_MAX_ZOOM = 3;
+
+function setLightboxZoom(nextZoom) {
+  const clamped = Math.max(LIGHTBOX_MIN_ZOOM, Math.min(LIGHTBOX_MAX_ZOOM, Math.round(nextZoom * 10) / 10));
+  lightboxZoom = clamped;
+  if (el.lightboxZoomReset) {
+    el.lightboxZoomReset.textContent = `${Math.round(clamped * 100)}%`;
+  }
+  if (el.lightboxZoomOut) {
+    el.lightboxZoomOut.disabled = clamped <= LIGHTBOX_MIN_ZOOM;
+  }
+  if (el.lightboxZoomIn) {
+    el.lightboxZoomIn.disabled = clamped >= LIGHTBOX_MAX_ZOOM;
+  }
+  if (!el.lightboxImg || !el.lightboxStage) return;
+  if (clamped <= 1) {
+    el.lightboxImg.style.width = '';
+    el.lightboxImg.style.maxWidth = '';
+    el.lightboxImg.style.maxHeight = '';
+    el.lightboxImg.classList.remove('cursor-zoom-out');
+    el.lightboxImg.classList.add('cursor-zoom-in');
+    el.lightboxStage.classList.add('items-center', 'justify-center');
+    el.lightboxStage.scrollLeft = 0;
+    el.lightboxStage.scrollTop = 0;
+  } else {
+    el.lightboxImg.style.width = `${Math.round(clamped * 100)}%`;
+    el.lightboxImg.style.maxWidth = 'none';
+    el.lightboxImg.style.maxHeight = 'none';
+    el.lightboxImg.classList.remove('cursor-zoom-in');
+    el.lightboxImg.classList.add('cursor-zoom-out');
+    el.lightboxStage.classList.remove('items-center', 'justify-center');
+  }
+}
+
 function openLightbox(src, title, artist) {
   if (!el.imageLightbox || !src) return;
   el.lightboxImg.src = src;
   el.lightboxImg.alt = title || '作品照片';
   el.lightboxTitle.textContent = title || '';
   el.lightboxArtist.textContent = artist || '';
+  setLightboxZoom(1);
   el.imageLightbox.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
 }
@@ -3532,6 +3582,7 @@ function openLightbox(src, title, artist) {
 function closeLightbox() {
   if (!el.imageLightbox) return;
   el.imageLightbox.classList.add('hidden');
+  setLightboxZoom(1);
   el.lightboxImg.src = '';
   document.body.classList.remove('overflow-hidden');
 }
@@ -3795,13 +3846,37 @@ function bindEvents() {
   }
   el.exportJsonBtn.addEventListener('click', exportCurrentExhibitionJson);
 
-  // Image lightbox close controls
+  // Image lightbox close & zoom controls
   if (el.lightboxCloseBtn) {
     el.lightboxCloseBtn.addEventListener('click', closeLightbox);
   }
+  if (el.lightboxZoomOut) {
+    el.lightboxZoomOut.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLightboxZoom(lightboxZoom - 0.5);
+    });
+  }
+  if (el.lightboxZoomReset) {
+    el.lightboxZoomReset.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLightboxZoom(1);
+    });
+  }
+  if (el.lightboxZoomIn) {
+    el.lightboxZoomIn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLightboxZoom(lightboxZoom + 0.5);
+    });
+  }
+  if (el.lightboxImg) {
+    el.lightboxImg.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLightboxZoom(lightboxZoom > 1 ? 1 : 2.2);
+    });
+  }
   if (el.imageLightbox) {
     el.imageLightbox.addEventListener('click', (e) => {
-      if (e.target === el.imageLightbox) closeLightbox();
+      if (e.target === el.imageLightbox || e.target === el.lightboxStage) closeLightbox();
     });
   }
 

@@ -337,7 +337,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.15.0</span>
+            <span id="app-version-badge">v1.15.1</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -809,6 +809,32 @@
     aria-modal="true"
     aria-label="作品照片放大檢視"
   >
+    <div class="fixed top-4 left-4 z-10 inline-flex items-center gap-1 rounded-full bg-card/90 border border-line p-1 shadow-lg">
+      <button
+        id="lightbox-zoom-out"
+        type="button"
+        aria-label="縮小圖片"
+        class="min-h-[36px] min-w-[36px] rounded-full text-sm font-semibold text-ink hover:bg-line/70 active:scale-95 transition-colors disabled:opacity-40"
+      >
+        −
+      </button>
+      <button
+        id="lightbox-zoom-reset"
+        type="button"
+        aria-label="重設縮放為 100%"
+        class="min-h-[36px] px-2.5 rounded-full text-xs font-medium text-gold tabular-nums hover:bg-line/70 active:scale-95 transition-colors"
+      >
+        100%
+      </button>
+      <button
+        id="lightbox-zoom-in"
+        type="button"
+        aria-label="放大圖片"
+        class="min-h-[36px] min-w-[36px] rounded-full text-sm font-semibold text-ink hover:bg-line/70 active:scale-95 transition-colors disabled:opacity-40"
+      >
+        ＋
+      </button>
+    </div>
     <button
       id="lightbox-close-btn"
       type="button"
@@ -819,16 +845,22 @@
         <path d="M18 6L6 18M6 6l12 12" />
       </svg>
     </button>
-    <img
-      id="lightbox-img"
-      src=""
-      alt=""
-      referrerpolicy="no-referrer"
-      class="max-h-[78vh] max-w-full object-contain rounded-xl border border-line bg-media shadow-2xl"
-    />
-    <div id="lightbox-caption" class="mt-4 max-w-lg text-center px-3">
+    <div
+      id="lightbox-stage"
+      class="w-full max-w-5xl max-h-[76vh] mt-10 overflow-auto flex items-center justify-center rounded-xl touch-pan-x touch-pan-y"
+    >
+      <img
+        id="lightbox-img"
+        src=""
+        alt=""
+        referrerpolicy="no-referrer"
+        class="max-h-[74vh] max-w-full object-contain rounded-xl border border-line bg-media shadow-2xl cursor-zoom-in select-none"
+      />
+    </div>
+    <div id="lightbox-caption" class="mt-3 max-w-lg text-center px-3">
       <p id="lightbox-title" class="text-sm font-semibold text-ink"></p>
       <p id="lightbox-artist" class="text-xs text-muted mt-0.5"></p>
+      <p class="text-[11px] text-muted/80 mt-1">點擊圖片或按鈕可放大檢視細節（支援滑動平移）</p>
     </div>
   </div>
 
@@ -1050,7 +1082,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.15.0</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.15.1</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -1070,7 +1102,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.15.0</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.15.1</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -1210,6 +1242,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.15.0"></script>
+  <script type="module" src="./app.js?v=1.15.1"></script>
 </body>
 </html>
