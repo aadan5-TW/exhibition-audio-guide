@@ -16,9 +16,18 @@ const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.16.0';
+const APP_VERSION = 'v1.17.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.17.0',
+    date: '2026-12-31',
+    items: [
+      '專為 Google Pixel 10 Pro Fold 折疊／展開優化：新增 680px 展開斷點與避開中線摺痕的 24px 雙欄間距（支援 CSS viewport-segments）',
+      '展開內螢幕（1:1 方形）最佳化垂直空間：展覽工具列與底部迷你播放器自動轉為精簡橫向排版，作品清單、博物館分組與畫家圖鑑自動切換雙欄呈現',
+      '電腦寬螢幕（≥1280px）支援三欄作品清單與三欄畫家圖鑑，彈窗與大圖燈箱同步放大適配',
+    ],
+  },
   {
     version: 'v1.16.0',
     date: '2026-12-31',
@@ -3169,7 +3178,7 @@ function renderMuseumGroupedHome(list) {
     })
     .join('');
 
-  return `<div class="space-y-4">${groupsHtml}</div>`;
+  return `<div class="grid grid-cols-1 fold:grid-cols-2 gap-4 fold:gap-6 fold-hinge-grid items-start">${groupsHtml}</div>`;
 }
 
 // ==================== ARTIST ENCYCLOPEDIA ====================
@@ -3506,7 +3515,7 @@ function renderArtistsDirectory() {
     })
     .join('');
 
-  el.exhibitionList.innerHTML = `<div class="space-y-3.5">${cardsHtml}</div>`;
+  el.exhibitionList.innerHTML = `<div class="grid grid-cols-1 fold:grid-cols-2 xl:grid-cols-3 gap-3.5 fold:gap-5 fold-hinge-grid items-start">${cardsHtml}</div>`;
 }
 
 function renderHome() {
@@ -3673,7 +3682,7 @@ function renderHome() {
     })
     .join('');
 
-  el.exhibitionList.innerHTML = cardsHtml;
+  el.exhibitionList.innerHTML = `<div class="max-w-2xl mx-auto">${cardsHtml}</div>`;
 }
 
 function renderDetailHeader(ex) {
@@ -3741,7 +3750,7 @@ function renderArtworks() {
   const list = getFilteredArtworks(ex.id);
   if (list.length === 0) {
     el.artworkList.innerHTML = `
-      <div class="rounded-2xl bg-card border border-line p-8 text-center">
+      <div class="col-span-full rounded-2xl bg-card border border-line p-8 text-center">
         <p class="text-sm text-ink font-medium mb-1">找不到符合條件的作品</p>
         <p class="text-xs text-muted">試試清除搜尋關鍵字或切換其他展間篩選。</p>
       </div>
@@ -4000,7 +4009,7 @@ async function openExhibition(exhibitionId) {
   el.homeView.classList.add('hidden');
   el.detailView.classList.remove('hidden');
   renderDetailHeader(ex);
-  el.artworkList.innerHTML = '<div class="text-sm text-muted py-10 text-center">載入作品清單中…</div>';
+  el.artworkList.innerHTML = '<div class="col-span-full text-sm text-muted py-10 text-center">載入作品清單中…</div>';
 
   try {
     await fetchExhibitionItems(ex);

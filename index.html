@@ -30,6 +30,9 @@
       darkMode: 'class',
       theme: {
         extend: {
+          screens: {
+            fold: '680px',
+          },
           colors: {
             canvas: 'rgb(var(--rgb-canvas) / <alpha-value>)',
             card: 'rgb(var(--rgb-card) / <alpha-value>)',
@@ -117,6 +120,19 @@
       padding-bottom: calc(11rem + env(safe-area-inset-bottom));
     }
 
+    @media (min-width: 680px) {
+      .has-player-padding {
+        padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+      }
+    }
+
+    /* Progressive enhancement: keep dual-column content clear of the fold hinge */
+    @media (horizontal-viewport-segments: 2) {
+      .fold-hinge-grid {
+        column-gap: max(1.5rem, calc(env(viewport-segment-left 1 0, 50%) - env(viewport-segment-right 0 0, 50%) + 1rem));
+      }
+    }
+
     /* Custom subtle scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
@@ -192,9 +208,9 @@
   </style>
 </head>
 <body class="bg-canvas text-ink font-sans antialiased min-h-screen selection:bg-gold/30 selection:text-ink">
-  <div id="app" class="mx-auto max-w-xl min-h-screen flex flex-col">
+  <div id="app" class="mx-auto max-w-xl fold:max-w-4xl lg:max-w-6xl min-h-screen flex flex-col">
     <!-- ==================== HOME VIEW ==================== -->
-    <section id="home-view" class="flex-1 px-4 pt-6 pb-12">
+    <section id="home-view" class="flex-1 px-4 fold:px-6 pt-6 pb-12">
       <header class="mb-6">
         <div class="flex items-center justify-between gap-3 mb-2">
           <div class="inline-flex items-center gap-2 text-xs tracking-widest uppercase text-gold/90 font-medium">
@@ -267,9 +283,10 @@
         <span class="text-[11px] text-muted hidden sm:inline">含博物館介紹・常設／特展・畫家</span>
       </div>
 
-      <div id="home-exhibition-filters">
+      <div id="home-exhibition-filters" class="mb-6 fold:mb-5">
+      <div class="fold:flex fold:items-center fold:justify-between fold:gap-3">
       <!-- Status filter tabs -->
-      <nav aria-label="展覽狀態篩選" class="flex gap-2 mb-4 overflow-x-auto no-scrollbar pb-1">
+      <nav aria-label="展覽狀態篩選" class="flex gap-2 mb-4 fold:mb-0 overflow-x-auto no-scrollbar pb-1 fold:pb-0 shrink-0">
         <button
           type="button"
           data-home-filter="all"
@@ -294,7 +311,7 @@
       </nav>
 
       <!-- Time, Country & Exhibition Type filters -->
-      <div class="grid grid-cols-3 gap-2 mb-6">
+      <div class="grid grid-cols-3 gap-2 fold:w-[360px] lg:w-[420px] shrink-0">
         <div>
           <label for="home-time-filter" class="sr-only">依展覽時間篩選</label>
           <select
@@ -329,10 +346,12 @@
         </div>
       </div>
       </div>
+      </div>
 
       <!-- Artist Encyclopedia toolbar -->
       <div id="home-artists-toolbar" class="hidden space-y-3 mb-5">
-        <div class="relative">
+        <div class="flex flex-col fold:flex-row fold:items-center gap-3">
+        <div class="relative fold:w-72 shrink-0">
           <svg class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8" />
             <path d="M21 21l-4.35-4.35" />
@@ -354,7 +373,8 @@
             </svg>
           </button>
         </div>
-        <nav id="artist-era-filters" aria-label="依藝術時期篩選畫家" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></nav>
+        <nav id="artist-era-filters" aria-label="依藝術時期篩選畫家" class="flex-1 min-w-0 flex gap-2 overflow-x-auto no-scrollbar pb-1 fold:pb-0"></nav>
+        </div>
         <p id="artist-count-summary" class="text-xs text-muted tabular-nums"></p>
       </div>
 
@@ -375,7 +395,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.16.0</span>
+            <span id="app-version-badge">v1.17.0</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -385,7 +405,7 @@
     <!-- ==================== DETAIL VIEW ==================== -->
     <section id="detail-view" class="hidden flex-1 pb-12">
       <!-- Sticky top header -->
-      <div class="sticky top-0 z-20 bg-canvas/95 backdrop-blur-md border-b border-line px-4 pt-3 pb-3">
+      <div class="sticky top-0 z-20 bg-canvas/95 backdrop-blur-md border-b border-line px-4 fold:px-6 pt-3 pb-3">
         <div class="flex items-center justify-between gap-2">
           <button
             id="back-btn"
@@ -439,8 +459,9 @@
       </div>
 
       <!-- Search, quick-jump, actions & gallery filter controls -->
-      <div class="px-4 pt-4 pb-2 space-y-3">
-        <div class="relative">
+      <div class="px-4 fold:px-6 pt-4 pb-2 space-y-3">
+        <div class="grid grid-cols-1 fold:grid-cols-12 gap-2.5 items-center">
+        <div class="relative fold:col-span-6">
           <label for="search-input" class="sr-only">搜尋作品名稱、藝術家或編號</label>
           <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8" />
@@ -452,7 +473,7 @@
             inputmode="search"
             autocomplete="off"
             placeholder="搜尋作品名稱、藝術家或編號（例：畢卡索、02）"
-            class="w-full min-h-[46px] pl-10 pr-11 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80 transition-colors"
+            class="w-full min-h-[44px] pl-10 pr-11 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80 transition-colors"
           />
           <button
             id="search-clear-btn"
@@ -467,7 +488,7 @@
         </div>
 
         <!-- Quick Jump Row (66+ artwork friendly) -->
-        <div class="grid grid-cols-12 gap-2 items-center">
+        <div class="grid grid-cols-12 gap-2 items-center fold:col-span-6">
           <div class="col-span-5 flex items-center gap-1.5">
             <label for="jump-input" class="sr-only">輸入作品編號快速跳轉</label>
             <input
@@ -476,12 +497,12 @@
               inputmode="numeric"
               autocomplete="off"
               placeholder="跳號（如 15）"
-              class="w-full min-w-0 min-h-[42px] px-3 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 tabular-nums focus:outline-none focus:border-gold/80 transition-colors"
+              class="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 tabular-nums focus:outline-none focus:border-gold/80 transition-colors"
             />
             <button
               id="jump-btn"
               type="button"
-              class="shrink-0 min-h-[42px] px-3 rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:bg-gold/20 transition-colors"
+              class="shrink-0 min-h-[44px] px-3 rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:bg-gold/20 transition-colors"
             >
               跳轉
             </button>
@@ -491,19 +512,20 @@
             <select
               id="jump-select"
               aria-label="依編號快速選擇作品"
-              class="w-full min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors truncate"
+              class="w-full min-h-[44px] px-3 rounded-xl bg-card border border-line text-xs text-ink focus:outline-none focus:border-gold/80 transition-colors truncate"
             >
               <option value="">依編號快速選擇…</option>
             </select>
           </div>
         </div>
+        </div>
 
         <!-- Add custom artwork & export JSON toolbar -->
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-2 fold:flex fold:items-center gap-2">
           <button
             id="add-item-btn"
             type="button"
-            class="min-h-[42px] px-3 rounded-xl bg-gold/10 border border-gold/40 text-xs font-semibold text-gold hover:bg-gold/20 active:scale-[0.99] inline-flex items-center justify-center gap-1.5 transition"
+            class="min-h-[42px] px-4 rounded-xl bg-gold/10 border border-gold/40 text-xs font-semibold text-gold hover:bg-gold/20 active:scale-[0.99] inline-flex items-center justify-center gap-1.5 transition"
           >
             <span class="text-base leading-none">＋</span>
             <span>補充展品</span>
@@ -511,7 +533,7 @@
           <button
             id="export-json-btn"
             type="button"
-            class="min-h-[42px] px-3 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-gold/50 active:bg-line inline-flex items-center justify-center gap-1.5 transition"
+            class="min-h-[42px] px-4 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-gold/50 active:bg-line inline-flex items-center justify-center gap-1.5 transition"
           >
             <svg class="w-3.5 h-3.5 shrink-0 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -526,7 +548,7 @@
       </div>
 
       <!-- Artwork cards -->
-      <main id="artwork-list" class="px-4 pt-2 space-y-4" aria-live="polite"></main>
+      <main id="artwork-list" class="px-4 fold:px-6 pt-2 grid grid-cols-1 fold:grid-cols-2 xl:grid-cols-3 gap-4 fold:gap-5 fold-hinge-grid items-start" aria-live="polite"></main>
     </section>
   </div>
 
@@ -538,7 +560,7 @@
     aria-modal="true"
     aria-labelledby="add-item-modal-title"
   >
-    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
+    <div class="w-full max-w-lg fold:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl fold:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
       <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
         <div>
           <h3 id="add-item-modal-title" class="text-base font-bold text-ink">＋ 補充展品（現場補登）</h3>
@@ -885,7 +907,7 @@
     </button>
     <div
       id="lightbox-stage"
-      class="w-full max-w-5xl max-h-[76vh] mt-10 overflow-auto flex items-center justify-center rounded-xl touch-pan-x touch-pan-y"
+      class="w-full max-w-5xl lg:max-w-6xl max-h-[76vh] fold:max-h-[82vh] mt-10 overflow-auto flex items-center justify-center rounded-xl touch-pan-x touch-pan-y"
     >
       <img
         id="lightbox-img"
@@ -910,7 +932,7 @@
     aria-modal="true"
     aria-labelledby="sync-modal-title"
   >
-    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
+    <div class="w-full max-w-lg fold:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl fold:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
       <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
         <div>
           <h3 id="sync-modal-title" class="text-base font-bold text-ink">☁ 同步、備份與語音設定</h3>
@@ -1120,7 +1142,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.16.0</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.17.0</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -1135,12 +1157,12 @@
     aria-modal="true"
     aria-labelledby="changelog-modal-title"
   >
-    <div class="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
+    <div class="w-full max-w-lg fold:max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl fold:rounded-2xl bg-card border border-line shadow-2xl p-5 safe-bottom">
       <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-line">
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.16.0</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.17.0</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -1174,9 +1196,10 @@
     aria-label="語音導覽播放器"
     class="hidden fixed bottom-0 inset-x-0 z-40 bg-player/95 backdrop-blur-lg border-t border-gold/30 shadow-[0_-8px_30px_rgba(0,0,0,0.65)] safe-bottom"
   >
-    <div class="mx-auto max-w-xl px-4 pt-3">
+    <div class="mx-auto max-w-xl fold:max-w-4xl lg:max-w-6xl px-4 fold:px-6 pt-3 fold:flex fold:items-center fold:gap-4">
+      <div class="fold:flex-1 fold:min-w-0">
       <!-- Track info row -->
-      <div class="flex items-center gap-2.5 mb-2.5">
+      <div class="flex items-center gap-2.5 mb-2.5 fold:mb-1.5">
         <div id="player-eq" class="shrink-0 w-7 h-7 rounded-lg bg-gold/15 border border-gold/30 flex items-end justify-center gap-[3px] pb-1.5" aria-hidden="true">
           <span class="eq-bar w-[3px] h-3.5 rounded-full bg-gold"></span>
           <span class="eq-bar w-[3px] h-3.5 rounded-full bg-gold"></span>
@@ -1215,7 +1238,7 @@
       </div>
 
       <!-- MP3 audio progress / seek bar -->
-      <div id="player-progress-row" class="hidden flex items-center gap-2 mb-2.5">
+      <div id="player-progress-row" class="hidden flex items-center gap-2 mb-2.5 fold:mb-0">
         <span id="player-current-time" class="text-[11px] text-muted tabular-nums w-9 text-right shrink-0">0:00</span>
         <input
           id="player-seek"
@@ -1229,9 +1252,10 @@
         />
         <span id="player-duration" class="text-[11px] text-muted tabular-nums w-9 shrink-0">0:00</span>
       </div>
+      </div>
 
       <!-- Control buttons row (4 columns) -->
-      <div class="grid grid-cols-4 gap-1.5">
+      <div class="grid grid-cols-4 gap-1.5 fold:w-[320px] fold:shrink-0">
         <button
           id="player-prev-btn"
           type="button"
@@ -1280,6 +1304,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.16.0"></script>
+  <script type="module" src="./app.js?v=1.17.0"></script>
 </body>
 </html>
