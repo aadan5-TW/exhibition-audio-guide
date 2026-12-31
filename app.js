@@ -16,9 +16,17 @@ const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.17.0';
+const APP_VERSION = 'v1.18.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.18.0',
+    date: '2026-12-31',
+    items: [
+      '全面潤飾全館 5 場展覽共 132 則原本以問句收尾的導覽稿，改為更自然多變的策展人收束（畫面餘韻、歷史回響與現場細節），並重新合成對應的 Neural TTS 語音 MP3',
+      '優化「AI 辨識展牌並生成導覽」提示詞，未來現場新生成的導覽稿也不再制式使用反問句結尾',
+    ],
+  },
   {
     version: 'v1.17.0',
     date: '2026-12-31',
@@ -1783,7 +1791,7 @@ function buildArtworkRecognitionPayload(model, thinkingLevel, base64Image, exhib
     '1. 全部輸出文字一律使用台灣繁體中文（外文藝術家或作品原名請保留於括號內）。',
     '2. 【展牌印刷文字優先原則】若照片中有展牌文字，必須以展牌印刷內容為最高準則，不可憑空捏造年份或館藏編號。',
     '3. 若照片有反光、模糊、裁切或沒有拍到展牌導致部分欄位無法 100% 確定，請在 warnings 中明確說明需人工複核的欄位，並將 confidence 設為 "low"。',
-    '4. audioScript 請以「策展人深度導覽」風格撰寫約 2 分鐘（450–540 字）的自然口語繁體中文導覽稿（純口語段落，不可使用條列符號、星號或標題），自然串聯四個層次：(1) 第一眼視覺構圖、光影色彩與媒材技法細節；(2) 藝術家創作當下的生平與歷史時代背景；(3) 作品在美術史與本展覽主題中的定位與意義；(4) 站在現場近看時必找的隱藏亮點與留給觀眾思考的賞析提問。',
+    '4. audioScript 請以「策展人深度導覽」風格撰寫約 2 分鐘（450–540 字）的自然口語繁體中文導覽稿（純口語段落，不可使用條列符號、星號或標題），自然串聯四個層次：(1) 第一眼視覺構圖、光影色彩與媒材技法細節；(2) 藝術家創作當下的生平與歷史時代背景；(3) 作品在美術史與本展覽主題中的定位與意義；(4) 站在現場近看時必找的隱藏細節與自然收束（以畫面餘韻、歷史回響或靜靜觀看的邀請作結，避免制式地用反問句收尾）。',
   ].join('\n');
 
   const exContext = exhibition
