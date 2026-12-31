@@ -12,13 +12,22 @@ const PREF_GEMINI_API_KEY = 'pref_gemini_api_key';
 const PREF_GEMINI_MODEL = 'pref_gemini_model';
 const PREF_GEMINI_THINKING = 'pref_gemini_thinking_level';
 const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_DEFAULT_THINKING = 'low';
+const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.14.1';
+const APP_VERSION = 'v1.15.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.15.0',
+    date: '2026-12-31',
+    items: [
+      '全館 5 場展覽共 148 件作品與博物館介紹，全面升級為「策展人深度版」導覽稿（約 2 分鐘）並重新合成全套高品質 Neural TTS 語音 MP3',
+      'AI 現場拍展牌辨識預設複雜度調整為「中（medium）」並升級為「策展人深度導覽（約 2 分鐘）」提示詞，涵蓋視覺技法、時代故事、美術史定位與現場隱藏細節',
+      '為語音 MP3 與展覽資料加上版本快取參數，確保手機端立即載入最新導覽內容',
+    ],
+  },
   {
     version: 'v1.14.1',
     date: '2026-12-31',
@@ -1016,7 +1025,10 @@ function speakItem(exhibitionId, itemId, { scroll = false } = {}) {
       startSpeechFallback(activeToken);
     };
 
-    audioEl.src = item.audioFile;
+    const audioSrc = item.audioFile.includes('?')
+      ? item.audioFile
+      : `${item.audioFile}?v=${encodeURIComponent(APP_VERSION)}`;
+    audioEl.src = audioSrc;
     audioEl.playbackRate = state.speechRate;
 
     updateProgressUI();
@@ -1728,7 +1740,7 @@ function buildArtworkRecognitionPayload(model, thinkingLevel, base64Image, exhib
     '1. 全部輸出文字一律使用台灣繁體中文（外文藝術家或作品原名請保留於括號內）。',
     '2. 【展牌印刷文字優先原則】若照片中有展牌文字，必須以展牌印刷內容為最高準則，不可憑空捏造年份或館藏編號。',
     '3. 若照片有反光、模糊、裁切或沒有拍到展牌導致部分欄位無法 100% 確定，請在 warnings 中明確說明需人工複核的欄位，並將 confidence 設為 "low"。',
-    '4. audioScript 請撰寫約 1.5 分鐘（300–380 字）的自然口語導覽稿，包含第一眼觀看重點、藝術背景脈絡與現場賞析引導。',
+    '4. audioScript 請以「策展人深度導覽」風格撰寫約 2 分鐘（450–540 字）的自然口語繁體中文導覽稿（純口語段落，不可使用條列符號、星號或標題），自然串聯四個層次：(1) 第一眼視覺構圖、光影色彩與媒材技法細節；(2) 藝術家創作當下的生平與歷史時代背景；(3) 作品在美術史與本展覽主題中的定位與意義；(4) 站在現場近看時必找的隱藏亮點與留給觀眾思考的賞析提問。',
   ].join('\n');
 
   const exContext = exhibition
@@ -2720,7 +2732,10 @@ async function fetchExhibitionItems(exhibition) {
   if (state.itemsCache.has(exhibition.id)) {
     return state.itemsCache.get(exhibition.id);
   }
-  const res = await fetch(exhibition.dataFile);
+  const dataUrl = exhibition.dataFile.includes('?')
+    ? exhibition.dataFile
+    : `${exhibition.dataFile}?v=${encodeURIComponent(APP_VERSION)}`;
+  const res = await fetch(dataUrl);
   if (!res.ok) {
     throw new Error(`無法載入 ${exhibition.dataFile} (${res.status})`);
   }
@@ -2731,7 +2746,7 @@ async function fetchExhibitionItems(exhibition) {
 
 async function loadInitialData() {
   try {
-    const res = await fetch('./data/exhibitions.json');
+    const res = await fetch(`./data/exhibitions.json?v=${encodeURIComponent(APP_VERSION)}`);
     if (!res.ok) {
       throw new Error(`無法載入展覽目錄 (${res.status})`);
     }
