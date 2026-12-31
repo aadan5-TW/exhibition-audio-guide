@@ -255,10 +255,19 @@
           >
             時間軸
           </button>
+          <button
+            type="button"
+            data-home-view="artists"
+            aria-pressed="false"
+            class="home-view-btn min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors"
+          >
+            畫家圖鑑
+          </button>
         </div>
-        <span class="text-[11px] text-muted">含博物館介紹・常設／特展</span>
+        <span class="text-[11px] text-muted hidden sm:inline">含博物館介紹・常設／特展・畫家</span>
       </div>
 
+      <div id="home-exhibition-filters">
       <!-- Status filter tabs -->
       <nav aria-label="展覽狀態篩選" class="flex gap-2 mb-4 overflow-x-auto no-scrollbar pb-1">
         <button
@@ -319,6 +328,35 @@
           </select>
         </div>
       </div>
+      </div>
+
+      <!-- Artist Encyclopedia toolbar -->
+      <div id="home-artists-toolbar" class="hidden space-y-3 mb-5">
+        <div class="relative">
+          <svg class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
+          </svg>
+          <input
+            id="artist-search-input"
+            type="search"
+            placeholder="搜尋畫家姓名、流派、國籍或作品名…"
+            class="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-card border border-line text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:border-gold/80 transition-colors"
+          />
+          <button
+            id="artist-search-clear"
+            type="button"
+            aria-label="清除搜尋"
+            class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg items-center justify-center text-muted hover:text-ink"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <nav id="artist-era-filters" aria-label="依藝術時期篩選畫家" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></nav>
+        <p id="artist-count-summary" class="text-xs text-muted tabular-nums"></p>
+      </div>
 
       <!-- Exhibition list -->
       <main id="exhibition-list" class="relative" aria-live="polite">
@@ -337,7 +375,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.15.1</span>
+            <span id="app-version-badge">v1.16.0</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -1082,7 +1120,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.15.1</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.16.0</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -1102,7 +1140,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.15.1</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.16.0</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>
@@ -1242,6 +1280,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./app.js?v=1.15.1"></script>
+  <script type="module" src="./app.js?v=1.16.0"></script>
 </body>
 </html>

@@ -16,9 +16,18 @@ const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.15.1';
+const APP_VERSION = 'v1.16.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.16.0',
+    date: '2026-12-31',
+    items: [
+      '首頁新增「畫家圖鑑」分頁：完整收錄全館 94 位畫家與藝術家的生平、流派、風格關鍵字與策展人深度簡介',
+      '支援依藝術時期（文藝復興／巴洛克、古典／浪漫、印象派與現代、戰後與當代、台灣與日本美術）篩選與即時關鍵字搜尋',
+      '每位畫家卡片均整合本圖鑑收錄作品清單，點擊即可直接跳轉至對應展覽的該件作品，並支援語音朗讀畫家簡介',
+    ],
+  },
   {
     version: 'v1.15.1',
     date: '2026-12-31',
@@ -189,16 +198,22 @@ let isSeekingAudio = false;
 
 const state = {
   exhibitions: [],
+  artists: [],
   itemsCache: new Map(), // exhibitionId -> base items[] from JSON
   currentView: 'home',     // 'home' | 'detail'
-  homeViewMode: 'museum',  // 'museum' | 'timeline'
+  homeViewMode: 'museum',  // 'museum' | 'timeline' | 'artists'
   homeFilter: 'all',       // 'all' | 'upcoming' | 'visited'
   homeTimeFilter: 'all',   // 'all' | 'year:YYYY' | 'month:YYYY-MM'
   homeCountryFilter: 'all', // 'all' | country name
   homeTypeFilter: 'all',   // 'all' | 'permanent' | 'special'
+  artistEraFilter: 'all',
+  artistSearch: '',
+  expandedArtists: new Set(),
+  speakingArtistName: '',
   currentExhibition: null,
   detailFilter: 'all',   // 'all' | 'highlight' | 'unvisited' | galleryName
   pendingDetailFilter: null,
+  pendingFocusItemId: null,
   pendingCustomImageDataUrl: '',
   pendingCustomImageBase64: '',
   isAiRecognizing: false,
@@ -224,6 +239,12 @@ const el = {
   totalStats: document.getElementById('total-stats'),
   exhibitionList: document.getElementById('exhibition-list'),
   homeViewBtns: document.querySelectorAll('[data-home-view]'),
+  homeExhibitionFilters: document.getElementById('home-exhibition-filters'),
+  homeArtistsToolbar: document.getElementById('home-artists-toolbar'),
+  artistSearchInput: document.getElementById('artist-search-input'),
+  artistSearchClear: document.getElementById('artist-search-clear'),
+  artistEraFilters: document.getElementById('artist-era-filters'),
+  artistCountSummary: document.getElementById('artist-count-summary'),
   homeFilterBtns: document.querySelectorAll('[data-home-filter]'),
   homeTimeFilter: document.getElementById('home-time-filter'),
   homeCountryFilter: document.getElementById('home-country-filter'),
@@ -2769,10 +2790,18 @@ async function loadInitialData() {
       String(b.date || '').localeCompare(String(a.date || ''))
     );
 
-    // Prefetch all exhibition dataFiles so home progress bars are accurate immediately
-    await Promise.allSettled(
-      state.exhibitions.map((ex) => fetchExhibitionItems(ex))
-    );
+    // Prefetch all exhibition dataFiles + artist encyclopedia so home progress bars & artist view are instant
+    await Promise.allSettled([
+      ...state.exhibitions.map((ex) => fetchExhibitionItems(ex)),
+      fetch(`./data/artists.json?v=${encodeURIComponent(APP_VERSION)}`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((arr) => {
+          state.artists = Array.isArray(arr) ? arr : [];
+        })
+        .catch(() => {
+          state.artists = [];
+        }),
+    ]);
 
     populateHomeFilterSelects();
     handleRoute();
@@ -3143,8 +3172,360 @@ function renderMuseumGroupedHome(list) {
   return `<div class="space-y-4">${groupsHtml}</div>`;
 }
 
+// ==================== ARTIST ENCYCLOPEDIA ====================
+
+const ARTIST_ERAS = [
+  '文藝復興／巴洛克',
+  '古典／浪漫主義',
+  '印象派與現代',
+  '戰後與當代',
+  '台灣與日本美術',
+];
+
+function getExhibitionShortLabel(ex) {
+  if (!ex) return '';
+  if (ex.id === '2027-01-yageo') return '蠍子與青蛙';
+  if (ex.id === '2026-12-ntmofa') return '國美館';
+  if (ex.id === '2027-01-kyoto-urushi') return '京都漆器';
+  if (ex.id === '2026-09-fubon-toledo-1') return '托雷多 I';
+  if (ex.id === '2027-02-fubon-toledo-2') return '托雷多 II';
+  return ex.title ? ex.title.slice(0, 8) : ex.id;
+}
+
+function getAggregatedArtists() {
+  const worksByArtist = new Map();
+  for (const ex of state.exhibitions) {
+    const items = getAllItems(ex.id);
+    const exShort = getExhibitionShortLabel(ex);
+    for (const item of items) {
+      if (item.gallery === '博物館介紹') continue;
+      const name = String(item.artist || '').trim();
+      if (!name) continue;
+      if (!worksByArtist.has(name)) {
+        worksByArtist.set(name, []);
+      }
+      worksByArtist.get(name).push({
+        exhibitionId: ex.id,
+        exhibitionTitle: ex.title,
+        exhibitionShort: exShort,
+        itemId: item.id,
+        title: item.title,
+        year: item.year || '',
+        image: item.image || '',
+        visited: isVisited(ex.id, item.id),
+      });
+    }
+  }
+
+  return state.artists
+    .map((profile) => {
+      const works = worksByArtist.get(profile.name) || [];
+      const rep = works.find((w) => w.image) || works[0] || null;
+      return {
+        ...profile,
+        works,
+        repImage: rep ? rep.image : '',
+        repTitle: rep ? rep.title : '',
+      };
+    })
+    .sort((a, b) => b.works.length - a.works.length || a.name.localeCompare(b.name, 'zh-Hant'));
+}
+
+function stopArtistBioSpeech() {
+  if (!state.speakingArtistName) return;
+  state.speakingArtistName = '';
+  if (HAS_SPEECH) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+function toggleSpeakArtistBio(artistName) {
+  if (!HAS_SPEECH) {
+    showToast('此瀏覽器不支援語音朗讀');
+    return;
+  }
+  if (state.speakingArtistName === artistName) {
+    stopArtistBioSpeech();
+    renderArtistsDirectory();
+    return;
+  }
+
+  const profile = state.artists.find((a) => a.name === artistName);
+  if (!profile) return;
+
+  // Stop any active exhibition playback first
+  stopSpeech();
+  stopArtistBioSpeech();
+
+  const text = `${profile.name}，${profile.lifespan || ''}，${profile.nationality || ''}。${profile.movement || ''}。${profile.bio || profile.tagline || ''}`;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voice = pickPreferredVoice();
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang || 'zh-TW';
+    } else {
+      utterance.lang = 'zh-TW';
+    }
+    utterance.rate = state.speechRate || 1.0;
+
+    state.speakingArtistName = artistName;
+    utterance.onend = () => {
+      if (state.speakingArtistName === artistName) {
+        state.speakingArtistName = '';
+        if (state.homeViewMode === 'artists' && state.currentView === 'home') {
+          renderArtistsDirectory();
+        }
+      }
+    };
+    utterance.onerror = () => {
+      if (state.speakingArtistName === artistName) {
+        state.speakingArtistName = '';
+        if (state.homeViewMode === 'artists' && state.currentView === 'home') {
+          renderArtistsDirectory();
+        }
+      }
+    };
+    window.speechSynthesis.speak(utterance);
+    renderArtistsDirectory();
+  } catch {
+    state.speakingArtistName = '';
+    showToast('無法啟動語音朗讀');
+  }
+}
+
+function renderArtistEraFilters(allArtists) {
+  if (!el.artistEraFilters) return;
+  const counts = new Map();
+  for (const a of allArtists) {
+    counts.set(a.era, (counts.get(a.era) || 0) + 1);
+  }
+  const chips = [
+    { key: 'all', label: `全部 (${allArtists.length})` },
+    ...ARTIST_ERAS.map((era) => ({ key: era, label: `${era} (${counts.get(era) || 0})` })),
+  ];
+  el.artistEraFilters.innerHTML = chips
+    .map((c) => {
+      const active = state.artistEraFilter === c.key;
+      const cls = active
+        ? 'bg-gold text-ongold border-gold font-semibold'
+        : 'bg-card text-muted border-line hover:text-ink hover:border-muted/60';
+      return `<button type="button" data-artist-era="${escapeHtml(c.key)}" class="shrink-0 min-h-[38px] px-3.5 rounded-full text-xs border transition-colors whitespace-nowrap ${cls}">${escapeHtml(c.label)}</button>`;
+    })
+    .join('');
+}
+
+function renderArtistsDirectory() {
+  const allArtists = getAggregatedArtists();
+  renderArtistEraFilters(allArtists);
+
+  const q = state.artistSearch.trim().toLowerCase();
+  const filtered = allArtists.filter((a) => {
+    if (state.artistEraFilter !== 'all' && a.era !== state.artistEraFilter) return false;
+    if (!q) return true;
+    const hay = [
+      a.name,
+      a.lifespan,
+      a.nationality,
+      a.era,
+      a.movement,
+      a.tagline,
+      a.bio,
+      ...(a.signatureStyle || []),
+      ...a.works.map((w) => w.title),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (el.artistCountSummary) {
+    el.artistCountSummary.textContent =
+      q || state.artistEraFilter !== 'all'
+        ? `顯示 ${filtered.length} / ${allArtists.length} 位畫家與藝術家`
+        : `共收錄 ${allArtists.length} 位畫家與藝術家（依收錄作品數排序）`;
+  }
+  el.totalStats.textContent = `共 ${allArtists.length} 位畫家`;
+
+  if (allArtists.length === 0) {
+    el.exhibitionList.innerHTML = `
+      <div class="rounded-2xl bg-card border border-line p-8 text-center text-sm text-muted">
+        畫家圖鑑資料載入中…
+      </div>
+    `;
+    return;
+  }
+
+  if (filtered.length === 0) {
+    el.exhibitionList.innerHTML = `
+      <div class="rounded-2xl bg-card border border-line p-8 text-center">
+        <p class="text-sm text-muted mb-3">找不到符合條件的畫家或藝術家。</p>
+        <button
+          type="button"
+          data-reset-artist-filters
+          class="min-h-[40px] px-4 rounded-xl bg-card border border-gold/50 text-xs font-semibold text-gold hover:bg-gold/10 active:bg-gold/20 transition-colors"
+        >
+          重設搜尋與篩選
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  const cardsHtml = filtered
+    .map((a) => {
+      const isExpanded = state.expandedArtists.has(a.name);
+      const isSpeaking = state.speakingArtistName === a.name;
+      const stylesHtml = (a.signatureStyle || [])
+        .map(
+          (s) =>
+            `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-canvas border border-line text-muted">${escapeHtml(s)}</span>`
+        )
+        .join('');
+
+      const worksHtml = a.works
+        .map((w) => {
+          const checkMark = w.visited ? '<span class="text-gold shrink-0" aria-label="已閱覽">✓</span>' : '';
+          return `
+            <button
+              type="button"
+              data-jump-exhibition-id="${escapeHtml(w.exhibitionId)}"
+              data-jump-item-id="${escapeHtml(w.itemId)}"
+              class="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-canvas border border-line hover:border-gold/50 active:bg-line/40 flex items-center justify-between gap-2 text-left transition-colors"
+            >
+              <span class="min-w-0 flex items-center gap-1.5 text-xs">
+                <span class="shrink-0 px-1.5 py-0.5 rounded bg-line/70 text-[10px] text-muted font-medium">${escapeHtml(w.exhibitionShort)}</span>
+                <span class="shrink-0 text-[11px] text-gold tabular-nums">#${escapeHtml(w.itemId)}</span>
+                <span class="text-ink truncate">${escapeHtml(w.title)}</span>
+              </span>
+              <span class="shrink-0 flex items-center gap-1 text-[11px] text-muted">
+                ${checkMark}
+                <span aria-hidden="true">→</span>
+              </span>
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <article class="rounded-2xl bg-card border border-line p-4 space-y-3">
+          <div class="flex items-start gap-3">
+            ${
+              a.repImage
+                ? `
+                  <button
+                    type="button"
+                    data-zoom-image="${escapeHtml(a.repImage)}"
+                    data-zoom-title="${escapeHtml(a.repTitle || a.name)}"
+                    data-zoom-artist="${escapeHtml(a.name)}"
+                    class="shrink-0 w-20 h-20 rounded-xl overflow-hidden bg-media border border-line active:scale-95 transition"
+                    aria-label="放大檢視 ${escapeHtml(a.name)} 代表作"
+                  >
+                    <img
+                      src="${escapeHtml(a.repImage)}"
+                      alt="${escapeHtml(a.repTitle || a.name)}"
+                      loading="lazy"
+                      referrerpolicy="no-referrer"
+                      class="w-full h-full object-cover"
+                    />
+                  </button>
+                `
+                : `
+                  <div class="shrink-0 w-20 h-20 rounded-xl bg-media border border-line flex items-center justify-center text-lg font-bold text-gold/80">
+                    ${escapeHtml(a.name.slice(0, 1))}
+                  </div>
+                `
+            }
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gold/15 border border-gold/40 text-gold">${escapeHtml(a.era || '')}</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] bg-canvas border border-line text-muted tabular-nums">${a.works.length} 件收錄</span>
+              </div>
+              <h3 class="text-base font-bold text-ink leading-snug">${escapeHtml(a.name)}</h3>
+              <p class="text-[11px] text-muted mt-0.5">
+                ${escapeHtml(a.nationality || '')}${a.lifespan ? ` ・ ${escapeHtml(a.lifespan)}` : ''}${a.movement ? ` ・ ${escapeHtml(a.movement)}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <p class="text-xs sm:text-sm text-ink/90 leading-relaxed">${escapeHtml(a.tagline || '')}</p>
+
+          ${stylesHtml ? `<div class="flex flex-wrap gap-1.5">${stylesHtml}</div>` : ''}
+
+          <div class="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              data-toggle-artist-bio="${escapeHtml(a.name)}"
+              aria-expanded="${isExpanded}"
+              class="flex-1 min-h-[40px] px-3 rounded-xl bg-canvas border border-line text-xs font-medium text-ink hover:border-gold/50 inline-flex items-center justify-between gap-2 transition-colors"
+            >
+              <span>${isExpanded ? '收合畫家介紹' : '展開畫家介紹'}</span>
+              <svg class="w-4 h-4 text-muted transition-transform ${isExpanded ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              data-speak-artist="${escapeHtml(a.name)}"
+              class="shrink-0 min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                isSpeaking
+                  ? 'bg-gold text-ongold border-gold'
+                  : 'bg-gold/15 text-gold border-gold/40 hover:bg-gold/25'
+              }"
+            >
+              <span aria-hidden="true">${isSpeaking ? '■' : '▶'}</span>
+              <span>${isSpeaking ? '停止朗讀' : '朗讀簡介'}</span>
+            </button>
+          </div>
+
+          <div class="script-panel ${isExpanded ? 'is-open' : ''}">
+            <div class="script-panel-inner">
+              <div class="mt-1 rounded-xl bg-canvas/70 border border-line p-3 text-xs sm:text-sm text-ink/90 leading-relaxed">
+                ${escapeHtml(a.bio || '')}
+              </div>
+            </div>
+          </div>
+
+          ${
+            worksHtml
+              ? `
+                <div class="pt-2 border-t border-line/70 space-y-1.5">
+                  <p class="text-[11px] font-medium text-muted">收錄作品（點選直接跳轉）</p>
+                  <div class="space-y-1.5">${worksHtml}</div>
+                </div>
+              `
+              : ''
+          }
+        </article>
+      `;
+    })
+    .join('');
+
+  el.exhibitionList.innerHTML = `<div class="space-y-3.5">${cardsHtml}</div>`;
+}
+
 function renderHome() {
   renderHomeViewTabs();
+
+  const isArtistsMode = state.homeViewMode === 'artists';
+  if (el.homeExhibitionFilters) {
+    el.homeExhibitionFilters.classList.toggle('hidden', isArtistsMode);
+  }
+  if (el.homeArtistsToolbar) {
+    el.homeArtistsToolbar.classList.toggle('hidden', !isArtistsMode);
+  }
+
+  if (isArtistsMode) {
+    renderArtistsDirectory();
+    return;
+  }
+
+  stopArtistBioSpeech();
   renderHomeFilterTabs();
 
   const list = getFilteredExhibitions();
@@ -3642,6 +4023,13 @@ async function openExhibition(exhibitionId) {
     populateJumpSelect(ex.id);
     updateExportBtnLabel(ex.id);
     renderArtworks();
+    if (state.pendingFocusItemId) {
+      const focusId = state.pendingFocusItemId;
+      state.pendingFocusItemId = null;
+      requestAnimationFrame(() => scrollToArtwork(focusId, { flash: true }));
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   } catch (err) {
     el.artworkList.innerHTML = `
       <div class="rounded-2xl bg-card border border-line p-6 text-center">
@@ -3649,9 +4037,8 @@ async function openExhibition(exhibitionId) {
         <p class="text-xs text-muted">${escapeHtml(err.message)}</p>
       </div>
     `;
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
-
-  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function handleRoute() {
@@ -3660,9 +4047,13 @@ function handleRoute() {
   if (match) {
     const id = decodeURIComponent(match[1]);
     if (findExhibition(id)) {
+      stopArtistBioSpeech();
       openExhibition(id);
       return;
     }
+  }
+  if (hash === '#artists') {
+    state.homeViewMode = 'artists';
   }
   showHome();
 }
@@ -3670,13 +4061,51 @@ function handleRoute() {
 // ==================== EVENT LISTENERS ====================
 
 function bindEvents() {
-  // Home view mode switcher (by museum vs timeline)
+  // Home view mode switcher (by museum vs timeline vs artists)
   el.homeViewBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.homeViewMode = btn.dataset.homeView || 'museum';
+      const nextMode = btn.dataset.homeView || 'museum';
+      state.homeViewMode = nextMode;
+      if (nextMode === 'artists') {
+        if (window.location.hash !== '#artists') {
+          history.replaceState(null, '', '#artists');
+        }
+      } else if (window.location.hash === '#artists') {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
       renderHome();
     });
   });
+
+  // Artist Encyclopedia search & era filters
+  if (el.artistSearchInput) {
+    el.artistSearchInput.addEventListener('input', (e) => {
+      state.artistSearch = e.target.value;
+      const hasText = state.artistSearch.length > 0;
+      if (el.artistSearchClear) {
+        el.artistSearchClear.classList.toggle('hidden', !hasText);
+        el.artistSearchClear.classList.toggle('flex', hasText);
+      }
+      if (state.homeViewMode === 'artists') renderArtistsDirectory();
+    });
+  }
+  if (el.artistSearchClear) {
+    el.artistSearchClear.addEventListener('click', () => {
+      state.artistSearch = '';
+      if (el.artistSearchInput) el.artistSearchInput.value = '';
+      el.artistSearchClear.classList.add('hidden');
+      el.artistSearchClear.classList.remove('flex');
+      if (state.homeViewMode === 'artists') renderArtistsDirectory();
+    });
+  }
+  if (el.artistEraFilters) {
+    el.artistEraFilters.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-artist-era]');
+      if (!btn) return;
+      state.artistEraFilter = btn.dataset.artistEra || 'all';
+      renderArtistsDirectory();
+    });
+  }
 
   // Home status filter tabs
   el.homeFilterBtns.forEach((btn) => {
@@ -3707,8 +4136,70 @@ function bindEvents() {
     });
   }
 
-  // Open exhibition card or reset empty-state filters
+  // Open exhibition card, artist actions, or reset empty-state filters
   el.exhibitionList.addEventListener('click', (e) => {
+    const zoomBtn = e.target.closest('[data-zoom-image]');
+    if (zoomBtn) {
+      openLightbox(
+        zoomBtn.dataset.zoomImage,
+        zoomBtn.dataset.zoomTitle || '',
+        zoomBtn.dataset.zoomArtist || ''
+      );
+      return;
+    }
+
+    const resetArtistBtn = e.target.closest('[data-reset-artist-filters]');
+    if (resetArtistBtn) {
+      state.artistEraFilter = 'all';
+      state.artistSearch = '';
+      if (el.artistSearchInput) el.artistSearchInput.value = '';
+      if (el.artistSearchClear) {
+        el.artistSearchClear.classList.add('hidden');
+        el.artistSearchClear.classList.remove('flex');
+      }
+      renderArtistsDirectory();
+      return;
+    }
+
+    const bioToggleBtn = e.target.closest('[data-toggle-artist-bio]');
+    if (bioToggleBtn) {
+      const name = bioToggleBtn.dataset.toggleArtistBio;
+      if (name) {
+        if (state.expandedArtists.has(name)) {
+          state.expandedArtists.delete(name);
+        } else {
+          state.expandedArtists.add(name);
+        }
+        renderArtistsDirectory();
+      }
+      return;
+    }
+
+    const speakArtistBtn = e.target.closest('[data-speak-artist]');
+    if (speakArtistBtn) {
+      const name = speakArtistBtn.dataset.speakArtist;
+      if (name) toggleSpeakArtistBio(name);
+      return;
+    }
+
+    const jumpBtn = e.target.closest('[data-jump-exhibition-id]');
+    if (jumpBtn) {
+      const exId = jumpBtn.dataset.jumpExhibitionId;
+      const itemId = jumpBtn.dataset.jumpItemId;
+      if (exId) {
+        stopArtistBioSpeech();
+        state.pendingDetailFilter = null;
+        state.pendingFocusItemId = itemId || null;
+        const nextHash = `#exhibition/${encodeURIComponent(exId)}`;
+        if (window.location.hash === nextHash) {
+          openExhibition(exId);
+        } else {
+          window.location.hash = nextHash;
+        }
+      }
+      return;
+    }
+
     const resetBtn = e.target.closest('[data-reset-home-filters]');
     if (resetBtn) {
       state.homeFilter = 'all';
