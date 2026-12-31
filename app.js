@@ -16,9 +16,18 @@ const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.18.0';
+const APP_VERSION = 'v1.19.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.19.0',
+    date: '2026-12-31',
+    items: [
+      '全館擴充至 213 則導覽（156 位畫家／藝術家）：補齊富邦《托雷多 I》全展 52/52 件真跡（含拆分夏爾丹合併條目）、富邦《托雷多 II》擴充至 56/57 件已查證托雷多借展作品',
+      '國美館《時代印記》與 2026 亞雙《共織》擴充至 16 件代表作，並將 6 張文化部原圖轉存標準 RGB JPEG 提升載入相容性',
+      '新增 65 則策展人深度語音導覽 MP3 與 62 位藝術家圖鑑簡介；《托雷多 II》7 件受版權保護的現代借展作品採用官方 2000px 展廳實景並於導覽稿內誠實標註',
+    ],
+  },
   {
     version: 'v1.18.0',
     date: '2026-12-31',
