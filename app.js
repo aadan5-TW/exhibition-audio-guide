@@ -11,7 +11,7 @@ const PREF_THEME_KEY = 'pref_theme';
 const PREF_GEMINI_API_KEY = 'pref_gemini_api_key';
 const PREF_GEMINI_MODEL = 'pref_gemini_model';
 const PREF_GEMINI_THINKING = 'pref_gemini_thinking_level';
-const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_DEFAULT_MODEL = 'gemini-helium';
 const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
@@ -1434,8 +1434,7 @@ function resolveGeminiTimeoutMs(thinkingLevel, isFallback = false) {
 
 function buildGeminiFallbackChain(primaryModel) {
   const primary = String(primaryModel || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL;
-  // Never auto-fallback to paid-tier gemini-4-neon
-  const defaults = [GEMINI_DEFAULT_MODEL, 'gemini-helium', 'gemini-4-hydrogen'];
+  const defaults = [GEMINI_DEFAULT_MODEL, 'gemini-3.5-flash-lite', 'gemini-4-neon'];
   return Array.from(new Set([primary, ...defaults]));
 }
 
