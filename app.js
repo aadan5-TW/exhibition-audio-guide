@@ -17,9 +17,19 @@ const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.20.0';
+const APP_VERSION = 'v1.21.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.21.0',
+    date: '2027-01-02',
+    items: [
+      '交叉核對臺中綠美圖《蠍子與青蛙：國巨基金會典藏展》官方 TGM GO 全部 20 個導覽點（5F 展覽室 D：401–409、6F 展覽室 E：501–511），確認全展 66 件作品排序與數量 100% 一致',
+      '校正 11 件作品精確年份（含里希特《毛澤東》1968→1971、巴塞利茲《伊戈兒》→1971、傅丹→2020、布爾喬亞《編織的孩子》→2002 等）與巴內特・紐曼《白焰之一》色彩描述（海藍色域與赭黃／深藍垂直拉鍊）',
+      '全面體檢 66 件作品媒材與視覺描述：修正畢卡索《哭泣的女人之一》為黑白銅版畫（移除誤植的紅黃藍油畫描述）、507 素描展間（#50–#54）改為紙本素描、常玉《荷塘白鶴》改為六扇屏風、里希特《毛澤東》為油彩畫布、席勒《男人與女人（擁抱）》為紙本膠彩，並補實卡特蘭《謊言》《始》與庫爾特鹿紋細節',
+      '融合館方策展脈絡充實導覽稿與場館動線攻略（M02），並於作品卡片新增「館方 401・Ⅰ」外連徽章與編號搜尋支援',
+    ],
+  },
   {
     version: 'v1.20.0',
     date: '2027-01-01',
@@ -4513,6 +4523,13 @@ function renderArtworks() {
               <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-canvas border border-line text-[11px] text-muted">
                 ${escapeHtml(item.gallery)}
               </span>
+              ${
+                item.officialCode
+                  ? item.officialUrl
+                    ? `<a href="${escapeHtml(item.officialUrl)}" target="_blank" rel="noopener noreferrer" title="開啟館方官方導覽頁面" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-line text-[11px] font-mono text-muted hover:text-gold hover:border-gold/40 transition-colors tabular-nums">館方 ${escapeHtml(item.officialCode)}${item.officialSection ? `・${escapeHtml(item.officialSection)}` : ''}</a>`
+                    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-line text-[11px] font-mono text-muted tabular-nums">館方 ${escapeHtml(item.officialCode)}${item.officialSection ? `・${escapeHtml(item.officialSection)}` : ''}</span>`
+                  : ''
+              }
               ${
                 item.highlight
                   ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold/15 border border-gold/40 text-[11px] font-medium text-gold">★ 焦點大師</span>'
