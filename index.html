@@ -395,7 +395,7 @@
             data-open-changelog
             class="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-1.5 rounded-full bg-card border border-line text-gold/90 hover:border-gold/60 hover:text-gold active:scale-[0.98] transition-colors tabular-nums cursor-pointer"
           >
-            <span id="app-version-badge">v1.19.0</span>
+            <span id="app-version-badge">v1.20.0</span>
             <span>更新紀錄</span>
           </button>
         </div>
@@ -593,7 +593,7 @@
               class="min-h-[42px] px-3 rounded-xl bg-card border border-line hover:border-gold/60 active:scale-[0.98] text-xs font-medium text-ink inline-flex items-center justify-center gap-1.5 transition"
             >
               <span aria-hidden="true">📷</span>
-              <span>拍照（展牌／作品）</span>
+              <span>拍主圖（作品／展牌）</span>
             </button>
             <button
               id="custom-photo-btn"
@@ -601,7 +601,7 @@
               class="min-h-[42px] px-3 rounded-xl bg-card border border-line hover:border-gold/60 active:scale-[0.98] text-xs font-medium text-ink inline-flex items-center justify-center gap-1.5 transition"
             >
               <span aria-hidden="true">🖼️</span>
-              <span>從相簿選擇</span>
+              <span>相簿選主圖</span>
             </button>
           </div>
           <input id="custom-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
@@ -615,7 +615,7 @@
               class="w-16 h-16 rounded-lg object-cover bg-media border border-line shrink-0"
             />
             <div class="min-w-0 flex-1">
-              <p class="text-xs font-medium text-ink truncate">已載入本地照片</p>
+              <p class="text-xs font-medium text-ink truncate">照片 1（主圖・存為作品縮圖）</p>
               <p id="custom-photo-meta" class="text-[11px] text-muted tabular-nums mt-0.5"></p>
             </div>
             <button
@@ -626,6 +626,62 @@
             >
               ✕ 移除
             </button>
+          </div>
+
+          <div class="pt-2 border-t border-line/70 space-y-2">
+            <p class="text-[11px] text-muted leading-snug">
+              照片 2（選填・補拍展牌或局部細節，讓 AI 同時讀展牌又看畫面）
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                id="custom-camera2-btn"
+                type="button"
+                class="min-h-[38px] px-2.5 rounded-xl bg-card border border-line hover:border-gold/60 active:scale-[0.98] text-[11px] font-medium text-ink inline-flex items-center justify-center gap-1.5 transition"
+              >
+                <span aria-hidden="true">📷</span>
+                <span>補拍展牌／作品</span>
+              </button>
+              <button
+                id="custom-photo2-btn"
+                type="button"
+                class="min-h-[38px] px-2.5 rounded-xl bg-card border border-line hover:border-gold/60 active:scale-[0.98] text-[11px] font-medium text-ink inline-flex items-center justify-center gap-1.5 transition"
+              >
+                <span aria-hidden="true">🖼️</span>
+                <span>選第 2 張</span>
+              </button>
+            </div>
+            <input id="custom-camera2-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            <input id="custom-photo2-input" type="file" accept="image/*" class="hidden" />
+
+            <div id="custom-photo2-preview-wrap" class="hidden rounded-xl bg-card border border-line p-2 flex items-center gap-2.5">
+              <img
+                id="custom-photo2-preview-img"
+                src=""
+                alt="第 2 張照片預覽"
+                class="w-14 h-14 rounded-lg object-cover bg-media border border-line shrink-0"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-medium text-ink truncate">照片 2（補充照・僅供 AI 辨識）</p>
+                <p id="custom-photo2-meta" class="text-[11px] text-muted tabular-nums mt-0.5"></p>
+              </div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button
+                  id="custom-photo2-swap-btn"
+                  type="button"
+                  class="min-h-[30px] px-2 rounded-lg border border-gold/40 bg-gold/10 text-[11px] font-medium text-gold hover:bg-gold/20 transition-colors"
+                >
+                  ⇄ 設為主圖
+                </button>
+                <button
+                  id="custom-photo2-clear-btn"
+                  type="button"
+                  aria-label="移除第 2 張照片"
+                  class="min-h-[30px] px-2 rounded-lg border border-line text-[11px] text-muted hover:text-ink hover:border-rose-400/60 transition-colors"
+                >
+                  ✕ 移除
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="grid grid-cols-2 gap-2">
@@ -654,6 +710,31 @@
                 <option value="high">高（深度）</option>
               </select>
             </div>
+          </div>
+
+          <label class="flex items-start gap-2 pt-0.5 cursor-pointer select-none">
+            <input
+              id="ai-web-search-toggle"
+              type="checkbox"
+              checked
+              class="mt-0.5 w-4 h-4 rounded accent-[#D4AF37] cursor-pointer shrink-0"
+            />
+            <span class="text-[11px] leading-snug text-ink/90">
+              🌐 啟用 Google 聯網查證美術史（深度更接近前置導覽）
+            </span>
+          </label>
+
+          <div id="ai-lite-model-hint" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 flex items-center justify-between gap-2">
+            <p class="text-[11px] leading-snug text-amber-300">
+              目前使用輕量模型 3.5 Flash-Lite，導覽深度可能略淺。
+            </p>
+            <button
+              id="ai-switch-helium-btn"
+              type="button"
+              class="shrink-0 min-h-[30px] px-2.5 rounded-lg bg-amber-400/20 border border-amber-400/50 text-[11px] font-semibold text-amber-200 hover:bg-amber-400/30 transition-colors"
+            >
+              切回 Helium
+            </button>
           </div>
 
           <div class="flex gap-2">
@@ -799,12 +880,24 @@
         </div>
 
         <div>
-          <label for="custom-script" class="block text-xs text-muted mb-1">語音導覽稿（選填，留空將使用簡介朗讀）</label>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <label for="custom-script" class="text-xs text-muted min-w-0">
+              語音導覽稿
+              <span id="custom-script-char-count" class="ml-1.5 text-[11px] text-muted tabular-nums">0 字</span>
+            </label>
+            <button
+              id="ai-deepen-script-btn"
+              type="button"
+              class="shrink-0 min-h-[30px] px-2.5 rounded-lg bg-gold/15 border border-gold/45 text-[11px] font-semibold text-gold hover:bg-gold/25 active:scale-[0.98] transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              ✨ 深化／重寫導覽稿
+            </button>
+          </div>
           <textarea
             id="custom-script"
             name="audioScript"
-            rows="3"
-            placeholder="可貼上或輸入完整口語導覽稿"
+            rows="5"
+            placeholder="可貼上或輸入完整口語導覽稿，或填入基本資料後點「✨ 深化／重寫導覽稿」"
             class="w-full p-3 rounded-xl bg-canvas border border-line text-sm text-ink focus:outline-none focus:border-gold/80 resize-y"
           ></textarea>
         </div>
@@ -1142,7 +1235,7 @@
           data-open-changelog
           class="w-full min-h-[42px] px-3 rounded-xl flex items-center justify-between gap-2 text-[11px] text-muted hover:bg-canvas/80 active:bg-line/60 transition-colors cursor-pointer"
         >
-          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.19.0</strong> ・ Created by Edward</span>
+          <span class="tabular-nums">版本 <strong class="text-ink/90 font-medium">v1.20.0</strong> ・ Created by Edward</span>
           <span class="text-gold font-medium shrink-0">查看更新紀錄 →</span>
         </button>
       </div>
@@ -1162,7 +1255,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h3 id="changelog-modal-title" class="text-base font-bold text-ink">版本與更新紀錄</h3>
-            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.19.0</span>
+            <span id="changelog-modal-version" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] font-semibold text-gold tabular-nums">v1.20.0</span>
           </div>
           <p class="text-xs text-muted mt-0.5">Created by Edward</p>
         </div>

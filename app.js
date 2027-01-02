@@ -11,14 +11,24 @@ const PREF_THEME_KEY = 'pref_theme';
 const PREF_GEMINI_API_KEY = 'pref_gemini_api_key';
 const PREF_GEMINI_MODEL = 'pref_gemini_model';
 const PREF_GEMINI_THINKING = 'pref_gemini_thinking_level';
+const PREF_GEMINI_WEB_SEARCH = 'pref_gemini_web_search';
 const GEMINI_DEFAULT_MODEL = 'gemini-helium';
 const GEMINI_DEFAULT_THINKING = 'medium';
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 const HAS_SPEECH = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
-const APP_VERSION = 'v1.19.0';
+const APP_VERSION = 'v1.20.0';
 const APP_CREATOR = 'Edward';
 const APP_CHANGELOG = [
+  {
+    version: 'v1.20.0',
+    date: '2027-01-01',
+    items: [
+      '升級 AI 現場導覽為「兩段式策展人深度生成」：Step 1 精準辨識展牌與作品、自動串接本地 156 位藝術家檔案，Step 2 內建標竿範本並啟用 Google Search 聯網查證，以純散文模式撰寫約 500 字深度口語導覽',
+      '支援「主圖＋展牌／細節」雙圖上傳（可一鍵互換主圖），解決拍展牌看不到畫面的資訊缺口',
+      '新增導覽稿即時字數與預估時長顯示、「✨ 深化／重寫導覽稿」一鍵重寫按鈕，以及輕量模型（3.5 Flash-Lite）深度提醒',
+    ],
+  },
   {
     version: 'v1.19.0',
     date: '2026-12-31',
@@ -242,6 +252,10 @@ const state = {
   pendingFocusItemId: null,
   pendingCustomImageDataUrl: '',
   pendingCustomImageBase64: '',
+  pendingSecondaryImageDataUrl: '',
+  pendingSecondaryImageBase64: '',
+  lastAiPlacardText: '',
+  lastAiVisualNotes: '',
   isAiRecognizing: false,
   searchQuery: '',
   expandedScripts: new Set(), // `${exhibitionId}_${itemId}`
@@ -326,10 +340,24 @@ const el = {
   customPhotoPreviewImg: document.getElementById('custom-photo-preview-img'),
   customPhotoMeta: document.getElementById('custom-photo-meta'),
   customPhotoClearBtn: document.getElementById('custom-photo-clear-btn'),
+  customCamera2Btn: document.getElementById('custom-camera2-btn'),
+  customPhoto2Btn: document.getElementById('custom-photo2-btn'),
+  customCamera2Input: document.getElementById('custom-camera2-input'),
+  customPhoto2Input: document.getElementById('custom-photo2-input'),
+  customPhoto2PreviewWrap: document.getElementById('custom-photo2-preview-wrap'),
+  customPhoto2PreviewImg: document.getElementById('custom-photo2-preview-img'),
+  customPhoto2Meta: document.getElementById('custom-photo2-meta'),
+  customPhoto2SwapBtn: document.getElementById('custom-photo2-swap-btn'),
+  customPhoto2ClearBtn: document.getElementById('custom-photo2-clear-btn'),
   aiRecognizeBtn: document.getElementById('ai-recognize-btn'),
   aiRecognizeBtnLabel: document.getElementById('ai-recognize-btn-label'),
   aiInlineModelSelect: document.getElementById('ai-inline-model-select'),
   aiInlineThinkingSelect: document.getElementById('ai-inline-thinking-select'),
+  aiWebSearchToggle: document.getElementById('ai-web-search-toggle'),
+  aiLiteModelHint: document.getElementById('ai-lite-model-hint'),
+  aiSwitchHeliumBtn: document.getElementById('ai-switch-helium-btn'),
+  customScriptCharCount: document.getElementById('custom-script-char-count'),
+  aiDeepenScriptBtn: document.getElementById('ai-deepen-script-btn'),
   aiCancelBtn: document.getElementById('ai-cancel-btn'),
   aiRecognizeStatus: document.getElementById('ai-recognize-status'),
   aiProgressPanel: document.getElementById('ai-progress-panel'),
@@ -1438,6 +1466,49 @@ function buildGeminiFallbackChain(primaryModel) {
   return Array.from(new Set([primary, ...defaults]));
 }
 
+function getGeminiWebSearchEnabled() {
+  try {
+    return localStorage.getItem(PREF_GEMINI_WEB_SEARCH) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function setGeminiWebSearchPref(enabled) {
+  const val = Boolean(enabled);
+  try {
+    localStorage.setItem(PREF_GEMINI_WEB_SEARCH, val ? 'true' : 'false');
+  } catch {
+    // Ignore
+  }
+  if (el.aiWebSearchToggle) el.aiWebSearchToggle.checked = val;
+  showToast(val ? '已開啟 Google 聯網查證美術史' : '已關閉聯網查證（速度較快）');
+}
+
+function updateLiteModelHintUI() {
+  if (!el.aiLiteModelHint) return;
+  const isLite = getGeminiModel() === 'gemini-3.5-flash-lite';
+  el.aiLiteModelHint.classList.toggle('hidden', !isLite);
+}
+
+function updateCustomScriptCharCount() {
+  if (!el.customScriptCharCount || !el.customScriptInput) return;
+  const text = String(el.customScriptInput.value || '').replace(/\s+/g, '');
+  const len = text.length;
+  if (len === 0) {
+    el.customScriptCharCount.textContent = '0 字';
+    el.customScriptCharCount.className = 'ml-1.5 text-[11px] text-muted tabular-nums';
+    return;
+  }
+  const mins = (len / 255).toFixed(1);
+  el.customScriptCharCount.textContent = `${len} 字・約 ${mins} 分鐘`;
+  if (len < 380) {
+    el.customScriptCharCount.className = 'ml-1.5 text-[11px] text-amber-400 tabular-nums';
+  } else {
+    el.customScriptCharCount.className = 'ml-1.5 text-[11px] text-emerald-400 tabular-nums';
+  }
+}
+
 function setGeminiModelPref(rawModel) {
   const val = String(rawModel || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL;
   try {
@@ -1447,6 +1518,7 @@ function setGeminiModelPref(rawModel) {
   }
   if (el.geminiModelSelect) el.geminiModelSelect.value = val;
   if (el.aiInlineModelSelect) el.aiInlineModelSelect.value = val;
+  updateLiteModelHintUI();
   showToast(`已記憶辨識模型：${val}`);
 }
 
@@ -1468,6 +1540,7 @@ function updateGeminiKeyStatusUI() {
   const key = getGeminiApiKey();
   const model = getGeminiModel();
   const thinking = getGeminiThinkingLevel();
+  const webSearch = getGeminiWebSearchEnabled();
   if (el.geminiApiKeyStatus) {
     if (key) {
       const tail = key.slice(-4);
@@ -1485,6 +1558,8 @@ function updateGeminiKeyStatusUI() {
   if (el.geminiThinkingSelect) el.geminiThinkingSelect.value = thinking;
   if (el.aiInlineModelSelect) el.aiInlineModelSelect.value = model;
   if (el.aiInlineThinkingSelect) el.aiInlineThinkingSelect.value = thinking;
+  if (el.aiWebSearchToggle) el.aiWebSearchToggle.checked = webSearch;
+  updateLiteModelHintUI();
   if (el.aiKeyInlineWrap && key) {
     el.aiKeyInlineWrap.classList.add('hidden');
   }
@@ -1661,6 +1736,60 @@ function clearCustomPhotoPreview() {
   if (el.customPhotoPreviewWrap) el.customPhotoPreviewWrap.classList.add('hidden');
 }
 
+function clearSecondaryPhotoPreview() {
+  state.pendingSecondaryImageDataUrl = '';
+  state.pendingSecondaryImageBase64 = '';
+  if (el.customCamera2Input) el.customCamera2Input.value = '';
+  if (el.customPhoto2Input) el.customPhoto2Input.value = '';
+  if (el.customPhoto2PreviewImg) el.customPhoto2PreviewImg.src = '';
+  if (el.customPhoto2Meta) el.customPhoto2Meta.textContent = '';
+  if (el.customPhoto2PreviewWrap) el.customPhoto2PreviewWrap.classList.add('hidden');
+}
+
+function clearAllCustomPhotos() {
+  clearCustomPhotoPreview();
+  clearSecondaryPhotoPreview();
+  state.lastAiPlacardText = '';
+  state.lastAiVisualNotes = '';
+}
+
+function swapCustomPhotos() {
+  if (!state.pendingSecondaryImageDataUrl && !state.pendingSecondaryImageBase64) return;
+  const tmpDataUrl = state.pendingCustomImageDataUrl;
+  const tmpBase64 = state.pendingCustomImageBase64;
+  const tmpMeta = el.customPhotoMeta ? el.customPhotoMeta.textContent : '';
+
+  state.pendingCustomImageDataUrl = state.pendingSecondaryImageDataUrl;
+  state.pendingCustomImageBase64 = state.pendingSecondaryImageBase64;
+  if (el.customPhotoPreviewImg) el.customPhotoPreviewImg.src = state.pendingCustomImageDataUrl;
+  if (el.customPhotoMeta && el.customPhoto2Meta) {
+    el.customPhotoMeta.textContent = el.customPhoto2Meta.textContent;
+  }
+  if (el.customPhotoPreviewWrap) {
+    el.customPhotoPreviewWrap.classList.toggle('hidden', !state.pendingCustomImageDataUrl);
+  }
+
+  state.pendingSecondaryImageDataUrl = tmpDataUrl;
+  state.pendingSecondaryImageBase64 = tmpBase64;
+  if (el.customPhoto2PreviewImg) el.customPhoto2PreviewImg.src = state.pendingSecondaryImageDataUrl;
+  if (el.customPhoto2Meta) el.customPhoto2Meta.textContent = tmpMeta;
+  if (el.customPhoto2PreviewWrap) {
+    el.customPhoto2PreviewWrap.classList.toggle('hidden', !state.pendingSecondaryImageDataUrl);
+  }
+  showToast('已將第 2 張設為主圖（作品縮圖）');
+}
+
+function getPendingAiImages() {
+  const images = [];
+  if (state.pendingCustomImageBase64) {
+    images.push({ label: '照片 1（主圖）', base64: state.pendingCustomImageBase64 });
+  }
+  if (state.pendingSecondaryImageBase64) {
+    images.push({ label: '照片 2（補充照）', base64: state.pendingSecondaryImageBase64 });
+  }
+  return images;
+}
+
 function compressImageFile(file, { maxDim = 1280, quality = 0.85 } = {}) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
@@ -1703,22 +1832,46 @@ function compressImageFile(file, { maxDim = 1280, quality = 0.85 } = {}) {
   });
 }
 
-async function handleCustomPhotoSelected(file) {
+async function handleCustomPhotoSelected(file, slot = 1) {
   if (!file) return;
+  const isSecondary = slot === 2;
   try {
     setAiWarnings([], '');
-    setAiStatus('正在壓縮圖片…', 'muted');
-    const result = await compressImageFile(file);
-    state.pendingCustomImageDataUrl = result.dataUrl;
-    state.pendingCustomImageBase64 = result.base64;
-    if (el.customPhotoPreviewImg) el.customPhotoPreviewImg.src = result.dataUrl;
-    if (el.customPhotoMeta) {
-      el.customPhotoMeta.textContent = `${result.width}×${result.height} px・約 ${result.kb} KB`;
+    setAiStatus(isSecondary ? '正在壓縮第 2 張照片…' : '正在壓縮圖片…', 'muted');
+    const result = await compressImageFile(
+      file,
+      isSecondary ? { maxDim: 1440, quality: 0.86 } : { maxDim: 1280, quality: 0.85 }
+    );
+    if (isSecondary) {
+      state.pendingSecondaryImageDataUrl = result.dataUrl;
+      state.pendingSecondaryImageBase64 = result.base64;
+      if (el.customPhoto2PreviewImg) el.customPhoto2PreviewImg.src = result.dataUrl;
+      if (el.customPhoto2Meta) {
+        el.customPhoto2Meta.textContent = `${result.width}×${result.height} px・約 ${result.kb} KB`;
+      }
+      if (el.customPhoto2PreviewWrap) el.customPhoto2PreviewWrap.classList.remove('hidden');
+    } else {
+      state.pendingCustomImageDataUrl = result.dataUrl;
+      state.pendingCustomImageBase64 = result.base64;
+      if (el.customPhotoPreviewImg) el.customPhotoPreviewImg.src = result.dataUrl;
+      if (el.customPhotoMeta) {
+        el.customPhotoMeta.textContent = `${result.width}×${result.height} px・約 ${result.kb} KB`;
+      }
+      if (el.customPhotoPreviewWrap) el.customPhotoPreviewWrap.classList.remove('hidden');
     }
-    if (el.customPhotoPreviewWrap) el.customPhotoPreviewWrap.classList.remove('hidden');
-    setAiStatus('照片已就緒！可直接按「✨ AI 辨識展牌並生成導覽」，或直接儲存。', 'gold');
+    const count = getPendingAiImages().length;
+    setAiStatus(
+      count >= 2
+        ? '已載入雙圖（展牌＋作品）！按下「✨ AI 辨識展牌並生成導覽」即可獲得最深度的解析。'
+        : '照片已就緒！可直接按「✨ AI 辨識展牌並生成導覽」，或再補拍第 2 張照片。',
+      'gold'
+    );
   } catch (err) {
-    clearCustomPhotoPreview();
+    if (isSecondary) {
+      clearSecondaryPhotoPreview();
+    } else {
+      clearCustomPhotoPreview();
+    }
     setAiStatus(err.message || '圖片處理失敗，請改選其他照片', 'error');
   }
 }
@@ -1791,21 +1944,162 @@ function parseJsonFromModelText(rawText) {
   }
 }
 
-function buildArtworkRecognitionPayload(model, thinkingLevel, base64Image, exhibition) {
+const CURATOR_FEW_SHOT_EXAMPLE = [
+  '說起十九世紀最真摯描繪農民與勞工的法國畫家，你一定聽過米勒的《拾穗者》與《晚禱》。這幅約完成於一八四六年至一八四七年間的《採石工人》，誕生時間比那些經典農村題材更早，是米勒早期非常珍貴的寫實油彩力作。整幅畫的構圖極為緊湊而壓抑，畫面中幾乎看不見多餘的天空與風景裝飾，兩名工人深深彎下腰身，在灰褐色的岩石、土塊與厚重陰影裡默默使力搬運巨石。他們的臉龐隱沒在低垂的帽沿與背光之中，米勒刻意捨棄清楚的五官特寫，讓觀眾把全部注意力放在緊繃的手臂、弓起的背部與腳下粗糙的石塊上。他的色彩極其節制，以低沉的土黃、灰褐與深暗色調交織，搭配略帶粗糙顆粒感的油彩肌理，彷彿能讓人在展廳裡直接感覺到石頭的重量，以及空氣裡瀰漫的汗水與塵土。',
+  '',
+  '當時正是法國巴比松畫派與寫實主義興起的關鍵年代，畫家們走出巴黎沙龍的虛構神話，親身走入鄉間與勞動現場；而米勒年輕時自己也曾歷經困頓與體力勞作，對底層勞動者的處境有著最深切的體會。在藝術史上，這份不加美化、近乎粗糲的真誠極具震撼力，數十年後更深深打動了梵谷，讓梵谷一生都把米勒視為精神導師。走近觀察時，請特別留意石塊邊緣那幾筆厚實而有力的暗部堆積，以及工人姿態構成的沉重弧線。米勒沒有替勞動加上任何浪漫濾鏡，卻用厚實坦誠的筆觸，替最不起眼的雙手留下了永恆的紀念碑。',
+].join('\n');
+
+function buildExhibitionContextBlock(exhibition, galleryInput = '') {
+  if (!exhibition) {
+    return '目前場館：美術館展覽';
+  }
+  const lines = [
+    `目前展覽：「${exhibition.title}」`,
+    `場館：${exhibition.venue}（${exhibition.country || '台灣'}・${exhibition.city || ''}）`,
+  ];
+  if (Array.isArray(exhibition.tags) && exhibition.tags.length > 0) {
+    lines.push(`展覽關鍵詞：${exhibition.tags.join('、')}`);
+  }
+  if (exhibition.note) {
+    lines.push(`策展主軸與簡介：${exhibition.note}`);
+  }
+  const galleries = [];
+  if (typeof getAllItems === 'function') {
+    for (const item of getAllItems(exhibition.id)) {
+      const g = String(item?.gallery || '').trim();
+      if (g && g !== '現場補充' && !galleries.includes(g)) {
+        galleries.push(g);
+      }
+    }
+  }
+  if (galleries.length > 0) {
+    lines.push(`本展既有展區：${galleries.join('、')}`);
+  }
+  const cleanGallery = String(galleryInput || '').trim();
+  if (cleanGallery) {
+    lines.push(`目前作品所在展間：${cleanGallery}`);
+  }
+  return lines.join('\n');
+}
+
+function normalizeArtistKey(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/[\s・·•\-—–_]+/g, '')
+    .trim();
+}
+
+function findMatchingArtistProfile(artistName) {
+  const raw = String(artistName || '').trim();
+  if (!raw || !Array.isArray(state.artists) || state.artists.length === 0) return null;
+
+  const extractParts = (str) => {
+    const parts = new Set();
+    const full = normalizeArtistKey(str);
+    if (full) parts.add(full);
+    const zhMatch = str.match(/^([^(\uff08]+)/);
+    if (zhMatch && zhMatch[1]) {
+      const zh = normalizeArtistKey(zhMatch[1]);
+      if (zh.length >= 2) parts.add(zh);
+    }
+    const enMatch = str.match(/[(\uff08]([^)\uff09]+)[)\uff09]/);
+    if (enMatch && enMatch[1]) {
+      const en = normalizeArtistKey(enMatch[1]);
+      if (en.length >= 3) parts.add(en);
+    }
+    return Array.from(parts);
+  };
+
+  const queryKeys = extractParts(raw);
+  if (queryKeys.length === 0) return null;
+
+  for (const profile of state.artists) {
+    if (!profile?.name) continue;
+    const targetKeys = extractParts(profile.name);
+    if (queryKeys.some((qk) => targetKeys.includes(qk))) {
+      return profile;
+    }
+  }
+  for (const profile of state.artists) {
+    if (!profile?.name) continue;
+    const targetKeys = extractParts(profile.name);
+    if (
+      queryKeys.some(
+        (qk) =>
+          qk.length >= 3 &&
+          targetKeys.some((tk) => tk.length >= 3 && (tk.includes(qk) || qk.includes(tk)))
+      )
+    ) {
+      return profile;
+    }
+  }
+  return null;
+}
+
+function extractGoogleSearchQueries(data) {
+  const seen = new Set();
+  const out = [];
+  if (!Array.isArray(data?.steps)) return out;
+  for (const step of data.steps) {
+    if (step?.type === 'google_search_call' && Array.isArray(step?.arguments?.queries)) {
+      for (const q of step.arguments.queries) {
+        const clean = String(q || '').trim();
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          out.push(clean);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function cleanGeneratedAudioScript(rawText) {
+  let text = String(rawText || '').trim();
+  if (text.startsWith('```')) {
+    const firstNl = text.indexOf('\n');
+    if (firstNl !== -1) text = text.slice(firstNl + 1);
+    if (text.endsWith('```')) text = text.slice(0, -3);
+  }
+  text = text.trim();
+  text = text.replace(/^(語音導覽稿|導覽稿|策展人導覽|導覽文稿)\s*[：:]\s*/i, '');
+  // Remove inline citation markers such as [1], [2, 3] inserted by web search grounding
+  text = text.replace(/\s*\[\d+(?:\s*[,，、-]\s*\d+)*\]/g, '');
+  text = text.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  return text.trim();
+}
+
+function buildImageInputBlocks(images) {
+  const blocks = [];
+  for (const img of Array.isArray(images) ? images : []) {
+    if (!img?.base64) continue;
+    blocks.push({
+      type: 'text',
+      text: `${img.label || '照片'}：`,
+    });
+    blocks.push({
+      type: 'image',
+      data: img.base64,
+      mime_type: 'image/jpeg',
+    });
+  }
+  return blocks;
+}
+
+function buildArtworkOcrPayload(model, thinkingLevel, images, exhibition, currentGallery = '') {
   const systemInstruction = [
-    '你是一位專業、親切且擅長說故事的台灣美術館語音導覽員。',
-    '任務：仔細檢視使用者拍攝的展牌或藝術作品照片，擷取作品基本資料，並撰寫適合耳機聆聽的繁體中文導覽稿。',
+    '你是一位嚴謹的美術館典藏研究助理。',
+    '任務：檢視使用者拍攝的展牌與／或作品照片，精準擷取展牌印刷文字與客觀畫面觀察，供下一步策展人深度導覽撰寫使用。',
     '規則要求：',
-    '1. 全部輸出文字一律使用台灣繁體中文（外文藝術家或作品原名請保留於括號內）。',
-    '2. 【展牌印刷文字優先原則】若照片中有展牌文字，必須以展牌印刷內容為最高準則，不可憑空捏造年份或館藏編號。',
-    '3. 若照片有反光、模糊、裁切或沒有拍到展牌導致部分欄位無法 100% 確定，請在 warnings 中明確說明需人工複核的欄位，並將 confidence 設為 "low"。',
-    '4. audioScript 請以「策展人深度導覽」風格撰寫約 2 分鐘（450–540 字）的自然口語繁體中文導覽稿（純口語段落，不可使用條列符號、星號或標題），自然串聯四個層次：(1) 第一眼視覺構圖、光影色彩與媒材技法細節；(2) 藝術家創作當下的生平與歷史時代背景；(3) 作品在美術史與本展覽主題中的定位與意義；(4) 站在現場近看時必找的隱藏細節與自然收束（以畫面餘韻、歷史回響或靜靜觀看的邀請作結，避免制式地用反問句收尾）。',
+    '1. 全部輸出文字一律使用台灣繁體中文（外文藝術家或作品原名請保留於括號內，例如：尚-法蘭索瓦・米勒 (Jean-François Millet)）。',
+    '2. 【展牌印刷文字優先原則】若照片中有展牌，年份、媒材、標題、藝術家與館藏資訊必須嚴格以展牌印刷內容為準，不可憑空捏造年份或編號。',
+    '3. 若有兩張照片（例如一張展牌、一張作品），請交叉整合兩張照片的資訊。',
+    '4. 若有反光、模糊、裁切或未拍到展牌導致部分欄位無法確定，請在 warnings 中列出需人工複核的欄位，並將 confidence 設為 "low"。',
+    '5. 若找不到某一欄位的確切文字，請留空字串或寫「未知」，不要臆測。',
   ].join('\n');
 
-  const exContext = exhibition
-    ? `目前展覽：「${exhibition.title}」｜場館：${exhibition.venue}（${exhibition.country || '台灣'}・${exhibition.city || ''}）`
-    : '目前場館：美術館展覽';
-
+  const exContext = buildExhibitionContextBlock(exhibition, currentGallery);
   const effectiveThinking = resolveEffectiveThinkingLevel(model, thinkingLevel);
 
   return {
@@ -1815,13 +2109,9 @@ function buildArtworkRecognitionPayload(model, thinkingLevel, base64Image, exhib
     input: [
       {
         type: 'text',
-        text: `${exContext}\n請辨識下方照片並依規定 JSON Schema 回傳。`,
+        text: `${exContext}\n本次提供 ${images.length} 張照片，請辨識並依 JSON Schema 回傳。`,
       },
-      {
-        type: 'image',
-        data: base64Image,
-        mime_type: 'image/jpeg',
-      },
+      ...buildImageInputBlocks(images),
     ],
     generation_config: {
       thinking_level: effectiveThinking,
@@ -1832,20 +2122,175 @@ function buildArtworkRecognitionPayload(model, thinkingLevel, base64Image, exhib
       schema: {
         type: 'object',
         properties: {
-          artist: { type: 'string' },
-          title: { type: 'string' },
-          year: { type: 'string' },
-          medium: { type: 'string' },
-          summary: { type: 'string' },
-          audioScript: { type: 'string' },
-          highlight: { type: 'boolean' },
-          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-          warnings: { type: 'array', items: { type: 'string' } },
+          artist: {
+            type: 'string',
+            description: '藝術家中文姓名，若展牌或已知資料有外文原名請保留於半形括號內。',
+          },
+          title: {
+            type: 'string',
+            description: '作品中文名稱（若有官方譯名請優先採用展牌文字）。',
+          },
+          year: {
+            type: 'string',
+            description: '創作年份或時代，如「1887」、「約 1846–1847」或「明治時期」。',
+          },
+          medium: {
+            type: 'string',
+            description: '媒材與技法，如「油彩、畫布」或「蒔繪、木胎漆器」。',
+          },
+          gallery: {
+            type: 'string',
+            description: '若展牌或指示牌看得出展區／展間名稱請填入，否則留空字串。',
+          },
+          placardText: {
+            type: 'string',
+            description: '完整抄錄展牌上的策展說明文字（若無展牌說明或模糊請留空或註明）。',
+          },
+          visualNotes: {
+            type: 'string',
+            description: '僅根據照片實際可見的作品畫面，客觀描述構圖、色彩、光影、筆觸、肌理與焦點細節；若照片只拍到展牌未見作品本體，請填「僅拍到展牌，未見作品畫面」。',
+          },
+          summary: {
+            type: 'string',
+            description: '30–48 字的精煉一句話簡介，點出時代地位或最具代表性的藝術特色。',
+          },
+          highlight: {
+            type: 'boolean',
+            description: '是否為展場焦點大師或重要代表作。',
+          },
+          confidence: {
+            type: 'string',
+            enum: ['high', 'medium', 'low'],
+            description: '整體辨識信心度。',
+          },
+          warnings: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '因反光、模糊、裁切或缺展牌而建議人工核對的具體提醒清單。',
+          },
         },
-        required: ['artist', 'title', 'year', 'medium', 'summary', 'audioScript', 'highlight', 'confidence', 'warnings'],
+        required: [
+          'artist',
+          'title',
+          'year',
+          'medium',
+          'gallery',
+          'placardText',
+          'visualNotes',
+          'summary',
+          'highlight',
+          'confidence',
+          'warnings',
+        ],
       },
     },
   };
+}
+
+function buildDeepGuidePayload(
+  model,
+  thinkingLevel,
+  {
+    artwork,
+    exhibition,
+    artistProfile,
+    images = [],
+    placardText = '',
+    visualNotes = '',
+    existingScript = '',
+    enableWebSearch = true,
+  } = {},
+  { disableSearch = false } = {}
+) {
+  const systemInstruction = [
+    '你是一位資深且擅長說故事的台灣美術館策展人與語音導覽總編輯。',
+    '任務：撰寫一段可以直接用耳機聆聽的繁體中文「策展人深度語音導覽稿」。',
+    '',
+    '【四層深度結構（自然串聯，不可列點）】',
+    '1. 第一眼視覺進入：從構圖、光影、色彩、筆觸肌理與媒材技法切入，帶聽眾真正「看見」這件作品。',
+    '2. 創作當下脈絡：藝術家當時的生平階段、師承或轉折，以及作品誕生的社會與時代氛圍。',
+    '3. 美術史與本展定位：這件作品在藝術史上的突破或影響，以及它如何呼應本場展覽的策展主軸。',
+    '4. 現場近看細節與餘韻收束：指出站在作品前最值得細看的一至兩個具體細節，最後以畫面餘韻、歷史回響或安靜觀看的感受自然收尾（嚴禁使用制式反問句收尾）。',
+    '',
+    '【嚴格格式與風格規範】',
+    '- 字數目標：480–560 字（繁體中文含標點），絕對不可低於 430 字。',
+    '- 排版：自然分成兩大段，段與段之間空一行。',
+    '- 語言：台灣繁體中文自然口語。所有年份與世紀請寫成中文（例：「一八八七年」、「十九世紀末」），方便語音朗讀。',
+    '- 禁用項目：禁止條列符號、星號、粗體、小標題、開頭「導覽稿：」等標籤、網站來源網址或 `[1]` 等引用編號。',
+    '- 誠實原則：若提供資料註明「未見作品畫面」或只拍到展牌，請聚焦於已查證的藝術家技法與創作史料，不可憑空捏造看不到的細部筆觸或局部顏色。',
+    '- 事實查證：若已啟用 Google 搜尋工具，請優先查證作品背景、創作故事、典藏脈絡與展覽關聯，再內化為流暢口語，不要露出搜尋痕跡。',
+    '',
+    '【前置標竿範本（請對齊此深度、節奏、畫面感與收束品質）】',
+    CURATOR_FEW_SHOT_EXAMPLE,
+  ].join('\n');
+
+  const exContext = buildExhibitionContextBlock(exhibition, artwork?.gallery || '');
+  const infoLines = [
+    `藝術家：${artwork?.artist || '未知'}`,
+    `作品名稱：${artwork?.title || '未命名'}`,
+    `創作年份：${artwork?.year || '未知'}`,
+    `媒材：${artwork?.medium || '未知'}`,
+  ];
+  if (artwork?.summary) infoLines.push(`一句話簡介：${artwork.summary}`);
+
+  const promptSections = [
+    exContext,
+    '',
+    '【作品基本資料】',
+    infoLines.join('\n'),
+  ];
+
+  if (placardText) {
+    promptSections.push('', '【展牌原文紀錄（最高事實基準）】', placardText);
+  }
+  if (visualNotes) {
+    promptSections.push('', '【現場照片客觀視覺觀察】', visualNotes);
+  }
+  if (artistProfile) {
+    promptSections.push(
+      '',
+      '【本館藝術家資料庫（已自動命中）】',
+      `名稱：${artistProfile.name}（${artistProfile.lifespan || ''}・${artistProfile.nationality || ''}・${artistProfile.movement || artistProfile.era || ''}）`,
+      `一句話定位：${artistProfile.tagline || ''}`,
+      `核心風格：${Array.isArray(artistProfile.signatureStyle) ? artistProfile.signatureStyle.join('、') : ''}`,
+      `生平與賞析重點：${artistProfile.bio || ''}`
+    );
+  }
+  if (existingScript) {
+    promptSections.push(
+      '',
+      '【目前版本草稿（請在此基礎上大幅深化史料、視覺細節與策展敘事張力，重新改寫為 480–560 字純口語兩段式導覽稿）】',
+      existingScript
+    );
+  }
+
+  promptSections.push(
+    '',
+    '請直接輸出最終的兩段式純口語導覽稿本文，不要加上任何前言、後記、字數統計或引用編號。'
+  );
+
+  const effectiveThinking = resolveEffectiveThinkingLevel(model, thinkingLevel);
+  const payload = {
+    model,
+    store: false,
+    system_instruction: systemInstruction,
+    input: [
+      {
+        type: 'text',
+        text: promptSections.join('\n'),
+      },
+      ...buildImageInputBlocks(images),
+    ],
+    generation_config: {
+      thinking_level: effectiveThinking,
+    },
+  };
+
+  if (enableWebSearch && !disableSearch) {
+    payload.tools = [{ type: 'google_search' }];
+  }
+
+  return payload;
 }
 
 function delayMs(ms, signal) {
@@ -1868,11 +2313,202 @@ function delayMs(ms, signal) {
   });
 }
 
+function setAiActionButtonsBusy(busy, recognizeLabel = 'AI 辨識展牌並生成導覽') {
+  state.isAiRecognizing = busy;
+  if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = busy;
+  if (el.aiDeepenScriptBtn) el.aiDeepenScriptBtn.disabled = busy;
+  if (el.aiCancelBtn) el.aiCancelBtn.classList.toggle('hidden', !busy);
+  if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = recognizeLabel;
+}
+
+async function callGeminiInteractionWithFallback({
+  apiKey,
+  primaryModel,
+  requestedThinking,
+  buildPayload,
+  stagePrefix,
+  progressStart,
+  progressEnd,
+  masterController,
+  allowSearchToolFallback = false,
+}) {
+  const candidates = buildGeminiFallbackChain(primaryModel);
+  const span = Math.max(4, progressEnd - progressStart);
+  let lastRetryableError = '';
+
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    const candidateModel = candidates[idx];
+    const maxAttempts = idx === 0 ? 2 : 1;
+    const effectiveThinking = resolveEffectiveThinkingLevel(candidateModel, requestedThinking);
+    const timeoutMs = resolveGeminiTimeoutMs(effectiveThinking, idx > 0);
+    const thinkingLabel = getThinkingShortLabel(effectiveThinking);
+    let disableSearchForCandidate = false;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      if (masterController.signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+
+      const attemptLabel = `第 ${attempt + 1}/${maxAttempts} 次`;
+      const stepPercent = Math.min(
+        progressEnd,
+        Math.round(progressStart + (idx / Math.max(1, candidates.length)) * span * 0.7 + attempt * 4)
+      );
+      const searchSuffix = disableSearchForCandidate ? '・無聯網備援' : '';
+      appendAiProgressStep(
+        `${stagePrefix}：${candidateModel}（${thinkingLabel}${searchSuffix}）`,
+        stepPercent,
+        `${stagePrefix} → 連線 ${candidateModel}（${thinkingLabel}${searchSuffix}，${attemptLabel}，逾時 ${Math.round(timeoutMs / 1000)}s）…`
+      );
+      setAiStatus(
+        `${stagePrefix}：呼叫 ${candidateModel}（${thinkingLabel}${searchSuffix}，${attemptLabel}）…`,
+        'gold'
+      );
+
+      const attemptController = new AbortController();
+      const onMasterAbort = () => attemptController.abort();
+      masterController.signal.addEventListener('abort', onMasterAbort, { once: true });
+      const timeoutId = setTimeout(() => attemptController.abort('timeout'), timeoutMs);
+
+      let resp;
+      try {
+        const payload = buildPayload(candidateModel, effectiveThinking, {
+          disableSearch: disableSearchForCandidate,
+        });
+        resp = await fetch(GEMINI_INTERACTIONS_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json; charset=UTF-8',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify(payload),
+          signal: attemptController.signal,
+        });
+      } catch (fetchErr) {
+        clearTimeout(timeoutId);
+        masterController.signal.removeEventListener('abort', onMasterAbort);
+        if (masterController.signal.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        if (attemptController.signal.aborted) {
+          lastRetryableError = `${candidateModel} 超過 ${Math.round(timeoutMs / 1000)} 秒未回應（逾時）`;
+          if (idx + 1 < candidates.length) {
+            appendAiProgressStep(
+              `逾時，切換備援 ${candidates[idx + 1]}`,
+              Math.min(progressEnd, stepPercent + 4),
+              `${lastRetryableError}，自動切換備援 ${candidates[idx + 1]}…`
+            );
+            setAiStatus(`${lastRetryableError}，自動切換備援 ${candidates[idx + 1]}…`, 'gold');
+            break;
+          }
+          throw new Error('所有 Gemini 模型皆逾時未回應，請稍後重試或改用「低思考」模式');
+        }
+        throw fetchErr;
+      }
+
+      clearTimeout(timeoutId);
+      masterController.signal.removeEventListener('abort', onMasterAbort);
+
+      if (resp.ok) {
+        const data = await resp.json();
+        const text = extractInteractionText(data);
+        if (!text) {
+          throw new Error('AI 未回傳文字內容，請換一張較清楚的照片或再試一次');
+        }
+        return {
+          data,
+          text,
+          modelUsed: candidateModel,
+          thinkingUsed: effectiveThinking,
+          searchQueries: extractGoogleSearchQueries(data),
+        };
+      }
+
+      let detail = '';
+      try {
+        const errJson = await resp.json();
+        detail = typeof errJson?.error === 'object' ? errJson.error?.message || '' : String(errJson?.error || '');
+      } catch {
+        // Ignore
+      }
+
+      if (resp.status === 401 || resp.status === 403) {
+        if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.remove('hidden');
+        const msg = detail ? `HTTP ${resp.status}：${detail}` : `HTTP ${resp.status}（Key 無效或權限不足）`;
+        appendAiProgressStep('金鑰驗證失敗', 100, msg, 'error');
+        throw new Error('API Key 無效或未啟用權限，請重新確認 Key 設定');
+      }
+
+      // If Google Search grounding tool is rejected (HTTP 400), immediately retry same model without tool
+      if (resp.status === 400 && allowSearchToolFallback && !disableSearchForCandidate) {
+        disableSearchForCandidate = true;
+        appendAiProgressStep(
+          `${candidateModel} 不支援聯網工具，改用離線模式重試`,
+          Math.min(progressEnd, stepPercent + 3),
+          `${candidateModel} 回傳 HTTP 400（${detail || 'search tool 不支援'}），自動關閉聯網工具重試一次…`
+        );
+        attempt -= 1;
+        continue;
+      }
+
+      if (resp.status === 503) {
+        lastRetryableError = detail ? `HTTP 503：${detail}` : 'Gemini 伺服器暫時忙碌（HTTP 503）';
+        if (attempt + 1 < maxAttempts) {
+          appendAiProgressStep(
+            `${candidateModel} 忙碌，重試中`,
+            Math.min(progressEnd, stepPercent + 3),
+            `${candidateModel} 回傳 ${lastRetryableError}，1.2 秒後重試…`
+          );
+          setAiStatus(`${candidateModel} 忙碌（HTTP 503），1.2 秒後重試…`, 'gold');
+          await delayMs(1200, masterController.signal);
+          continue;
+        }
+        if (idx + 1 < candidates.length) {
+          appendAiProgressStep(
+            `切換備援 ${candidates[idx + 1]}`,
+            Math.min(progressEnd, stepPercent + 4),
+            `${candidateModel} 回傳 ${lastRetryableError}，切換備援 ${candidates[idx + 1]}…`
+          );
+          setAiStatus(`${candidateModel} 忙碌（HTTP 503），切換備援 ${candidates[idx + 1]}…`, 'gold');
+          break;
+        }
+        throw new Error(lastRetryableError);
+      }
+
+      if (resp.status === 429 || resp.status === 404) {
+        lastRetryableError =
+          resp.status === 429
+            ? `${candidateModel} 達額度上限（HTTP 429）`
+            : `${candidateModel} 無法存取（HTTP 404）`;
+        const logDetail = detail ? `${lastRetryableError}｜${detail}` : lastRetryableError;
+        if (idx + 1 < candidates.length) {
+          appendAiProgressStep(
+            `切換備援 ${candidates[idx + 1]}`,
+            Math.min(progressEnd, stepPercent + 4),
+            `${logDetail} → 切換備援 ${candidates[idx + 1]}…`
+          );
+          setAiStatus(`${lastRetryableError}，切換備援 ${candidates[idx + 1]}…`, 'gold');
+          break;
+        }
+        appendAiProgressStep('模型無可用額度', 100, logDetail, 'error');
+        throw new Error(detail ? `${lastRetryableError}：${detail}` : lastRetryableError);
+      }
+
+      const otherMsg = detail ? `辨識失敗（HTTP ${resp.status}）：${detail}` : `辨識失敗（HTTP ${resp.status}）`;
+      appendAiProgressStep(`HTTP ${resp.status} 錯誤`, 100, otherMsg, 'error');
+      throw new Error(otherMsg);
+    }
+  }
+
+  throw new Error(lastRetryableError || '所有 Gemini 模型目前皆無法使用，請稍後再試');
+}
+
 async function recognizeArtworkFromPhoto() {
   if (state.isAiRecognizing) return;
 
-  if (!state.pendingCustomImageBase64) {
-    setAiStatus('請先「拍照」或「從相簿選擇」展牌／作品照片，再執行 AI 辨識。', 'gold');
+  const images = getPendingAiImages();
+  if (images.length === 0) {
+    setAiStatus('請先「拍主圖」或「相簿選主圖」上傳展牌／作品照片，再執行 AI 辨識。', 'gold');
     showToast('請先拍照或選擇一張照片');
     return;
   }
@@ -1887,201 +2523,140 @@ async function recognizeArtworkFromPhoto() {
 
   const primaryModel = getGeminiModel();
   const requestedThinking = getGeminiThinkingLevel();
+  const enableWebSearch = el.aiWebSearchToggle ? el.aiWebSearchToggle.checked : getGeminiWebSearchEnabled();
   const candidates = buildGeminiFallbackChain(primaryModel);
   const overallStart = performance.now();
 
-  state.isAiRecognizing = true;
   setAiWarnings([], '');
   startAiProgress(overallStart);
   appendAiProgressStep(
-    '準備圖片與請求參數',
-    12,
-    `模型：${primaryModel}｜複雜度：${getThinkingShortLabel(requestedThinking)}｜備援鏈：${candidates.join(' → ')}`
+    '準備圖片與兩段式參數',
+    10,
+    `照片：${images.length} 張｜模型：${primaryModel}｜複雜度：${getThinkingShortLabel(requestedThinking)}｜聯網查證：${enableWebSearch ? '開' : '關'}｜備援鏈：${candidates.join(' → ')}`
   );
-  if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = true;
-  if (el.aiCancelBtn) el.aiCancelBtn.classList.remove('hidden');
-  if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = 'AI 辨識中…';
+  setAiActionButtonsBusy(true, 'AI 辨識中（Step 1/2）…');
 
   const masterController = new AbortController();
   aiAbortController = masterController;
-  let lastRetryableError = '';
 
   try {
-    for (let idx = 0; idx < candidates.length; idx += 1) {
-      const candidateModel = candidates[idx];
-      const maxAttempts = idx === 0 ? 2 : 1;
-      const effectiveThinking = resolveEffectiveThinkingLevel(candidateModel, requestedThinking);
-      const timeoutMs = resolveGeminiTimeoutMs(effectiveThinking, idx > 0);
-      const thinkingLabel = getThinkingShortLabel(effectiveThinking);
+    // ---- Step 1: High-accuracy OCR + objective visual observation (low thinking) ----
+    const ocrResult = await callGeminiInteractionWithFallback({
+      apiKey,
+      primaryModel,
+      requestedThinking: 'low',
+      buildPayload: (m, t) =>
+        buildArtworkOcrPayload(
+          m,
+          t,
+          images,
+          state.currentExhibition,
+          el.customGalleryInput ? el.customGalleryInput.value : ''
+        ),
+      stagePrefix: 'Step 1/2 辨識展牌',
+      progressStart: 14,
+      progressEnd: 42,
+      masterController,
+      allowSearchToolFallback: false,
+    });
 
-      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-        if (masterController.signal.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
+    const parsed = parseJsonFromModelText(ocrResult.text);
+    const artistVal = String(parsed.artist || '').trim();
+    const titleVal = String(parsed.title || '').trim();
+    const yearVal = String(parsed.year || '').trim();
+    const mediumVal = String(parsed.medium || '').trim();
+    const galleryVal = String(parsed.gallery || '').trim();
+    const summaryVal = String(parsed.summary || '').trim();
+    const placardText = String(parsed.placardText || '').trim();
+    const visualNotes = String(parsed.visualNotes || '').trim();
 
-        const attemptLabel = `第 ${attempt + 1}/${maxAttempts} 次`;
-        const stepPercent = Math.min(72, 24 + idx * 16 + attempt * 10);
-        appendAiProgressStep(
-          `呼叫 ${candidateModel}（${thinkingLabel}）`,
-          stepPercent,
-          `連線 ${candidateModel}（${attemptLabel}，逾時 ${Math.round(timeoutMs / 1000)}s）…`
-        );
-        setAiStatus(
-          `呼叫 ${candidateModel}（${thinkingLabel}，逾時 ${Math.round(timeoutMs / 1000)} 秒，${attemptLabel}）…`,
-          'gold'
-        );
-
-        const attemptController = new AbortController();
-        const onMasterAbort = () => attemptController.abort();
-        masterController.signal.addEventListener('abort', onMasterAbort, { once: true });
-        const timeoutId = setTimeout(() => attemptController.abort('timeout'), timeoutMs);
-
-        let resp;
-        try {
-          const payload = buildArtworkRecognitionPayload(
-            candidateModel,
-            effectiveThinking,
-            state.pendingCustomImageBase64,
-            state.currentExhibition
-          );
-          resp = await fetch(GEMINI_INTERACTIONS_ENDPOINT, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json; charset=UTF-8',
-              'x-goog-api-key': apiKey,
-            },
-            body: JSON.stringify(payload),
-            signal: attemptController.signal,
-          });
-        } catch (fetchErr) {
-          clearTimeout(timeoutId);
-          masterController.signal.removeEventListener('abort', onMasterAbort);
-          if (masterController.signal.aborted) {
-            throw new DOMException('Aborted', 'AbortError');
-          }
-          if (attemptController.signal.aborted) {
-            lastRetryableError = `${candidateModel} 超過 ${Math.round(timeoutMs / 1000)} 秒未回應（逾時）`;
-            if (idx + 1 < candidates.length) {
-              appendAiProgressStep(
-                `逾時，切換備援 ${candidates[idx + 1]}`,
-                Math.min(76, stepPercent + 6),
-                `${lastRetryableError}，自動切換備援 ${candidates[idx + 1]}…`
-              );
-              setAiStatus(`${lastRetryableError}，自動切換備援 ${candidates[idx + 1]}…`, 'gold');
-              break;
-            }
-            throw new Error('所有 Gemini 模型皆逾時未回應，請稍後重試或改用「低思考」模式');
-          }
-          throw fetchErr;
-        }
-
-        clearTimeout(timeoutId);
-        masterController.signal.removeEventListener('abort', onMasterAbort);
-
-        if (resp.ok) {
-          appendAiProgressStep(
-            '解析 AI 結構化資料',
-            82,
-            `HTTP 200 成功，正在解析展牌欄位與導覽稿…`
-          );
-          const data = await resp.json();
-          const rawText = extractInteractionText(data);
-          if (!rawText) {
-            throw new Error('AI 未回傳文字內容，請換一張較清楚的照片重試');
-          }
-          const parsed = parseJsonFromModelText(rawText);
-          if (parsed.artist && el.customArtistInput) el.customArtistInput.value = String(parsed.artist).trim();
-          if (parsed.title && el.customTitleInput) el.customTitleInput.value = String(parsed.title).trim();
-          if (parsed.year && el.customYearInput) el.customYearInput.value = String(parsed.year).trim();
-          if (parsed.medium && el.customMediumInput) el.customMediumInput.value = String(parsed.medium).trim();
-          if (parsed.summary && el.customSummaryInput) el.customSummaryInput.value = String(parsed.summary).trim();
-          if (parsed.audioScript && el.customScriptInput) el.customScriptInput.value = String(parsed.audioScript).trim();
-          if (el.customHighlightInput && typeof parsed.highlight === 'boolean') {
-            el.customHighlightInput.checked = parsed.highlight;
-          }
-
-          const elapsed = ((performance.now() - overallStart) / 1000).toFixed(1);
-          stopAiProgressTimer();
-          appendAiProgressStep(
-            `辨識完成（${candidateModel}）`,
-            100,
-            `完成！已填入「${parsed.title || '未命名'}」（信心度：${parsed.confidence || '未標示'}，耗時 ${elapsed}s）`,
-            'success'
-          );
-          setAiWarnings(parsed.warnings, parsed.confidence);
-          setAiStatus(
-            `辨識完成！（${candidateModel}・${thinkingLabel}・耗時 ${elapsed} 秒）確認後可按「儲存並立即播放」。`,
-            'success'
-          );
-          showToast('AI 展牌辨識完成！');
-          return;
-        }
-
-        let detail = '';
-        try {
-          const errJson = await resp.json();
-          detail = typeof errJson?.error === 'object' ? errJson.error?.message || '' : String(errJson?.error || '');
-        } catch {
-          // Ignore
-        }
-
-        if (resp.status === 401 || resp.status === 403) {
-          if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.remove('hidden');
-          const msg = detail ? `HTTP ${resp.status}：${detail}` : `HTTP ${resp.status}（Key 無效或權限不足）`;
-          appendAiProgressStep('金鑰驗證失敗', 100, msg, 'error');
-          throw new Error('API Key 無效或未啟用權限，請重新確認 Key 設定');
-        }
-
-        if (resp.status === 503) {
-          lastRetryableError = detail ? `HTTP 503：${detail}` : 'Gemini 伺服器暫時忙碌（HTTP 503）';
-          if (attempt + 1 < maxAttempts) {
-            appendAiProgressStep(
-              `${candidateModel} 忙碌，重試中`,
-              Math.min(76, stepPercent + 4),
-              `${candidateModel} 回傳 ${lastRetryableError}，1.2 秒後重試…`
-            );
-            setAiStatus(`${candidateModel} 忙碌（HTTP 503），1.2 秒後重試…`, 'gold');
-            await delayMs(1200, masterController.signal);
-            continue;
-          }
-          if (idx + 1 < candidates.length) {
-            appendAiProgressStep(
-              `切換備援 ${candidates[idx + 1]}`,
-              Math.min(76, stepPercent + 6),
-              `${candidateModel} 回傳 ${lastRetryableError}，切換備援 ${candidates[idx + 1]}…`
-            );
-            setAiStatus(`${candidateModel} 忙碌（HTTP 503），切換備援 ${candidates[idx + 1]}…`, 'gold');
-            break;
-          }
-          throw new Error(lastRetryableError);
-        }
-
-        if (resp.status === 429 || resp.status === 404) {
-          lastRetryableError =
-            resp.status === 429
-              ? `${candidateModel} 達額度上限（HTTP 429）`
-              : `${candidateModel} 無法存取（HTTP 404）`;
-          const logDetail = detail ? `${lastRetryableError}｜${detail}` : lastRetryableError;
-          if (idx + 1 < candidates.length) {
-            appendAiProgressStep(
-              `切換備援 ${candidates[idx + 1]}`,
-              Math.min(76, stepPercent + 6),
-              `${logDetail} → 切換備援 ${candidates[idx + 1]}…`
-            );
-            setAiStatus(`${lastRetryableError}，切換備援 ${candidates[idx + 1]}…`, 'gold');
-            break;
-          }
-          appendAiProgressStep('模型無可用額度', 100, logDetail, 'error');
-          throw new Error(detail ? `${lastRetryableError}：${detail}` : lastRetryableError);
-        }
-
-        const otherMsg = detail ? `辨識失敗（HTTP ${resp.status}）：${detail}` : `辨識失敗（HTTP ${resp.status}）`;
-        appendAiProgressStep(`HTTP ${resp.status} 錯誤`, 100, otherMsg, 'error');
-        throw new Error(otherMsg);
-      }
+    if (artistVal && el.customArtistInput) el.customArtistInput.value = artistVal;
+    if (titleVal && el.customTitleInput) el.customTitleInput.value = titleVal;
+    if (yearVal && el.customYearInput) el.customYearInput.value = yearVal;
+    if (mediumVal && el.customMediumInput) el.customMediumInput.value = mediumVal;
+    if (galleryVal && el.customGalleryInput && !el.customGalleryInput.value.trim()) {
+      el.customGalleryInput.value = galleryVal;
+    }
+    if (summaryVal && el.customSummaryInput) el.customSummaryInput.value = summaryVal;
+    if (el.customHighlightInput && typeof parsed.highlight === 'boolean') {
+      el.customHighlightInput.checked = parsed.highlight;
     }
 
-    throw new Error(lastRetryableError || '所有 Gemini 模型目前皆無法使用，請稍後再試');
+    state.lastAiPlacardText = placardText;
+    state.lastAiVisualNotes = visualNotes;
+    setAiWarnings(parsed.warnings, parsed.confidence);
+
+    const artistProfile = findMatchingArtistProfile(artistVal);
+    appendAiProgressStep(
+      'Step 1 完成，準備深化導覽稿',
+      46,
+      `已擷取「${titleVal || '未命名'}」（${artistVal || '未知'}）｜藝術家庫：${artistProfile ? `命中「${artistProfile.name}」` : '未命中（將仰賴聯網與內建知識）'}`
+    );
+
+    // ---- Step 2: Pure-prose curator guide generation (+ optional Google Search) ----
+    if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = '策展撰寫中（Step 2/2）…';
+    const artworkSnapshot = {
+      artist: artistVal,
+      title: titleVal,
+      year: yearVal,
+      medium: mediumVal,
+      gallery: galleryVal || (el.customGalleryInput ? el.customGalleryInput.value.trim() : ''),
+      summary: summaryVal,
+    };
+
+    const guideResult = await callGeminiInteractionWithFallback({
+      apiKey,
+      primaryModel,
+      requestedThinking,
+      buildPayload: (m, t, opts) =>
+        buildDeepGuidePayload(
+          m,
+          t,
+          {
+            artwork: artworkSnapshot,
+            exhibition: state.currentExhibition,
+            artistProfile,
+            images,
+            placardText,
+            visualNotes,
+            enableWebSearch,
+          },
+          opts
+        ),
+      stagePrefix: 'Step 2/2 撰寫深度導覽',
+      progressStart: 50,
+      progressEnd: 94,
+      masterController,
+      allowSearchToolFallback: enableWebSearch,
+    });
+
+    const script = cleanGeneratedAudioScript(guideResult.text);
+    if (script && el.customScriptInput) {
+      el.customScriptInput.value = script;
+      updateCustomScriptCharCount();
+    }
+    const charCount = script.replace(/\s+/g, '').length;
+    const elapsed = ((performance.now() - overallStart) / 1000).toFixed(1);
+    const searchNote =
+      guideResult.searchQueries.length > 0
+        ? `已聯網查證 ${guideResult.searchQueries.length} 組關鍵詞`
+        : enableWebSearch
+        ? '未觸發搜尋（依展牌與內建知識）'
+        : '離線模式';
+    const usedLiteFallback = guideResult.modelUsed === 'gemini-3.5-flash-lite';
+
+    stopAiProgressTimer();
+    appendAiProgressStep(
+      `完成（${guideResult.modelUsed}・${charCount} 字）`,
+      100,
+      `完成！「${titleVal || '未命名'}」共 ${charCount} 字｜${searchNote}｜耗時 ${elapsed}s${usedLiteFallback ? '｜提示：實際使用輕量模型，可改選 Helium 再點「深化／重寫」' : ''}`,
+      'success'
+    );
+    setAiStatus(
+      `完成！（${guideResult.modelUsed}・${getThinkingShortLabel(guideResult.thinkingUsed)}・${charCount} 字・${searchNote}・耗時 ${elapsed} 秒）${usedLiteFallback ? '若覺得深度不夠，可切回 Helium 再按「✨ 深化／重寫導覽稿」。' : '確認後可按「儲存並立即播放」。'}`,
+      'success'
+    );
+    showToast(`AI 深度導覽完成（${charCount} 字）！`);
   } catch (err) {
     stopAiProgressTimer();
     if (err?.name === 'AbortError') {
@@ -2096,10 +2671,125 @@ async function recognizeArtworkFromPhoto() {
   } finally {
     stopAiProgressTimer();
     aiAbortController = null;
-    state.isAiRecognizing = false;
-    if (el.aiRecognizeBtn) el.aiRecognizeBtn.disabled = false;
-    if (el.aiCancelBtn) el.aiCancelBtn.classList.add('hidden');
-    if (el.aiRecognizeBtnLabel) el.aiRecognizeBtnLabel.textContent = 'AI 辨識展牌並生成導覽';
+    setAiActionButtonsBusy(false);
+  }
+}
+
+async function deepenArtworkScript() {
+  if (state.isAiRecognizing) return;
+
+  const artistVal = el.customArtistInput ? el.customArtistInput.value.trim() : '';
+  const titleVal = el.customTitleInput ? el.customTitleInput.value.trim() : '';
+  const images = getPendingAiImages();
+  if (!artistVal && !titleVal && images.length === 0) {
+    setAiStatus('請先填入「藝術家」或「作品名稱」（或上傳照片），再深化導覽稿。', 'gold');
+    showToast('請先填寫藝術家或作品名稱');
+    return;
+  }
+
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    if (el.aiKeyInlineWrap) el.aiKeyInlineWrap.classList.remove('hidden');
+    setAiStatus('請先在下方填入 Gemini API Key（僅存於本機），儲存後再執行深化重寫。', 'gold');
+    if (el.aiKeyInlineInput) el.aiKeyInlineInput.focus();
+    return;
+  }
+
+  const primaryModel = getGeminiModel();
+  const requestedThinking = getGeminiThinkingLevel();
+  const enableWebSearch = el.aiWebSearchToggle ? el.aiWebSearchToggle.checked : getGeminiWebSearchEnabled();
+  const overallStart = performance.now();
+
+  const artworkSnapshot = {
+    artist: artistVal,
+    title: titleVal,
+    year: el.customYearInput ? el.customYearInput.value.trim() : '',
+    medium: el.customMediumInput ? el.customMediumInput.value.trim() : '',
+    gallery: el.customGalleryInput ? el.customGalleryInput.value.trim() : '',
+    summary: el.customSummaryInput ? el.customSummaryInput.value.trim() : '',
+  };
+  const existingScript = el.customScriptInput ? el.customScriptInput.value.trim() : '';
+  const artistProfile = findMatchingArtistProfile(artistVal);
+
+  startAiProgress(overallStart);
+  appendAiProgressStep(
+    '準備深化／重寫導覽稿',
+    12,
+    `目標：「${titleVal || '未命名'}」（${artistVal || '未知'}）｜藝術家庫：${artistProfile ? `命中「${artistProfile.name}」` : '未命中'}｜照片：${images.length} 張｜聯網：${enableWebSearch ? '開' : '關'}`
+  );
+  setAiActionButtonsBusy(true, '深化撰寫中…');
+
+  const masterController = new AbortController();
+  aiAbortController = masterController;
+
+  try {
+    const guideResult = await callGeminiInteractionWithFallback({
+      apiKey,
+      primaryModel,
+      requestedThinking,
+      buildPayload: (m, t, opts) =>
+        buildDeepGuidePayload(
+          m,
+          t,
+          {
+            artwork: artworkSnapshot,
+            exhibition: state.currentExhibition,
+            artistProfile,
+            images,
+            placardText: state.lastAiPlacardText,
+            visualNotes: state.lastAiVisualNotes,
+            existingScript,
+            enableWebSearch,
+          },
+          opts
+        ),
+      stagePrefix: '深化重寫導覽稿',
+      progressStart: 18,
+      progressEnd: 94,
+      masterController,
+      allowSearchToolFallback: enableWebSearch,
+    });
+
+    const script = cleanGeneratedAudioScript(guideResult.text);
+    if (script && el.customScriptInput) {
+      el.customScriptInput.value = script;
+      updateCustomScriptCharCount();
+    }
+    const charCount = script.replace(/\s+/g, '').length;
+    const elapsed = ((performance.now() - overallStart) / 1000).toFixed(1);
+    const searchNote =
+      guideResult.searchQueries.length > 0
+        ? `已聯網查證 ${guideResult.searchQueries.length} 組關鍵詞`
+        : enableWebSearch
+        ? '未觸發搜尋'
+        : '離線模式';
+
+    stopAiProgressTimer();
+    appendAiProgressStep(
+      `深化完成（${guideResult.modelUsed}・${charCount} 字）`,
+      100,
+      `已重寫「${titleVal || '未命名'}」共 ${charCount} 字｜${searchNote}｜耗時 ${elapsed}s`,
+      'success'
+    );
+    setAiStatus(
+      `已深化導覽稿！（${guideResult.modelUsed}・${getThinkingShortLabel(guideResult.thinkingUsed)}・${charCount} 字・${searchNote}・耗時 ${elapsed} 秒）`,
+      'success'
+    );
+    showToast(`導覽稿已深化（${charCount} 字）！`);
+  } catch (err) {
+    stopAiProgressTimer();
+    if (err?.name === 'AbortError') {
+      appendAiProgressStep('已取消重寫', 100, '使用者手動取消深化重寫', 'muted');
+      setAiStatus('已取消深化重寫。', 'muted');
+    } else {
+      appendAiProgressStep('深化失敗', 100, `錯誤：${err.message || '連線失敗'}`, 'error');
+      setAiStatus(err.message || '連線失敗，請檢查網路後重試', 'error');
+      showToast(err.message || '深化重寫失敗');
+    }
+  } finally {
+    stopAiProgressTimer();
+    aiAbortController = null;
+    setAiActionButtonsBusy(false);
   }
 }
 
@@ -2108,7 +2798,8 @@ function openAddItemModal() {
   const exId = state.currentExhibition.id;
 
   el.addItemForm.reset();
-  clearCustomPhotoPreview();
+  clearAllCustomPhotos();
+  updateCustomScriptCharCount();
   setAiStatus('');
   resetAiProgress();
   setAiWarnings([], '');
@@ -2151,7 +2842,7 @@ function handleAddItemSubmit(e, { autoPlay = false } = {}) {
   const summary = el.customSummaryInput.value.trim();
   const audioScript = el.customScriptInput.value.trim() || summary;
   const urlImage = el.customImageInput ? el.customImageInput.value.trim() : '';
-  const image = state.pendingCustomImageDataUrl || urlImage;
+  const image = state.pendingCustomImageDataUrl || state.pendingSecondaryImageDataUrl || urlImage;
   const highlight = el.customHighlightInput.checked;
 
   if (!id || !artist || !title || !summary) {
@@ -2185,7 +2876,7 @@ function handleAddItemSubmit(e, { autoPlay = false } = {}) {
   const saved = saveCustomItems(exId, customList);
   if (!saved) return;
 
-  clearCustomPhotoPreview();
+  clearAllCustomPhotos();
   closeAddItemModal();
   renderDetailHeader(state.currentExhibition);
   renderDetailFilters(exId);
@@ -4312,7 +5003,7 @@ function bindEvents() {
     });
     el.customCameraInput.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
-      if (file) handleCustomPhotoSelected(file);
+      if (file) handleCustomPhotoSelected(file, 1);
     });
   }
   if (el.customPhotoBtn && el.customPhotoInput) {
@@ -4322,7 +5013,7 @@ function bindEvents() {
     });
     el.customPhotoInput.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
-      if (file) handleCustomPhotoSelected(file);
+      if (file) handleCustomPhotoSelected(file, 1);
     });
   }
   if (el.customPhotoClearBtn) {
@@ -4331,8 +5022,40 @@ function bindEvents() {
       setAiStatus('');
     });
   }
+  if (el.customCamera2Btn && el.customCamera2Input) {
+    el.customCamera2Btn.addEventListener('click', () => {
+      el.customCamera2Input.value = '';
+      el.customCamera2Input.click();
+    });
+    el.customCamera2Input.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleCustomPhotoSelected(file, 2);
+    });
+  }
+  if (el.customPhoto2Btn && el.customPhoto2Input) {
+    el.customPhoto2Btn.addEventListener('click', () => {
+      el.customPhoto2Input.value = '';
+      el.customPhoto2Input.click();
+    });
+    el.customPhoto2Input.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleCustomPhotoSelected(file, 2);
+    });
+  }
+  if (el.customPhoto2SwapBtn) {
+    el.customPhoto2SwapBtn.addEventListener('click', swapCustomPhotos);
+  }
+  if (el.customPhoto2ClearBtn) {
+    el.customPhoto2ClearBtn.addEventListener('click', () => {
+      clearSecondaryPhotoPreview();
+      setAiStatus(getPendingAiImages().length > 0 ? '已移除第 2 張照片。' : '', 'muted');
+    });
+  }
   if (el.aiRecognizeBtn) {
     el.aiRecognizeBtn.addEventListener('click', recognizeArtworkFromPhoto);
+  }
+  if (el.aiDeepenScriptBtn) {
+    el.aiDeepenScriptBtn.addEventListener('click', deepenArtworkScript);
   }
   if (el.aiCancelBtn) {
     el.aiCancelBtn.addEventListener('click', cancelAiRecognition);
@@ -4346,6 +5069,19 @@ function bindEvents() {
     el.aiInlineThinkingSelect.addEventListener('change', (e) => {
       setGeminiThinkingPref(e.target.value);
     });
+  }
+  if (el.aiWebSearchToggle) {
+    el.aiWebSearchToggle.addEventListener('change', (e) => {
+      setGeminiWebSearchPref(e.target.checked);
+    });
+  }
+  if (el.aiSwitchHeliumBtn) {
+    el.aiSwitchHeliumBtn.addEventListener('click', () => {
+      setGeminiModelPref('gemini-helium');
+    });
+  }
+  if (el.customScriptInput) {
+    el.customScriptInput.addEventListener('input', updateCustomScriptCharCount);
   }
   if (el.aiKeyInlineSaveBtn && el.aiKeyInlineInput) {
     el.aiKeyInlineSaveBtn.addEventListener('click', () => {
